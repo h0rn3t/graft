@@ -133,6 +133,11 @@ func lexSQLMode(source string, backslashEscapes bool) ([]sqlToken, error) {
 			continue
 		}
 		start := i
+		if end := sqlBracketEnd(source, i); end > i {
+			i = end
+			emit(start, i, 'i')
+			continue
+		}
 		if source[i] == '\'' || source[i] == '"' {
 			quote := source[i]
 			i++
@@ -209,27 +214,51 @@ func sqlIdentEnd(source string, at int) int {
 	return end
 }
 
+// sqlBracketEnd returns the end of the T-SQL bracketed identifier starting at
+// at ([user], [Order Details], ]] for a literal ]), or at itself when none
+// starts there. A PostgreSQL array type or subscript (int[], tags[1],
+// ARRAY['a']) is not one: it is empty, starts with a digit or a space, or
+// holds a quote, comma, or parenthesis.
+func sqlBracketEnd(source string, at int) int {
+	if at+1 >= len(source) || source[at] != '[' || source[at+1] <= ' ' || source[at+1] >= '0' && source[at+1] <= '9' {
+		return at
+	}
+	for end := at + 1; end < len(source) && strings.IndexByte("\n'\"[,()", source[end]) < 0; end++ {
+		if source[end] != ']' {
+			continue
+		}
+		if end+1 < len(source) && source[end+1] == ']' {
+			end++
+			continue
+		}
+		if end == at+1 {
+			return at
+		}
+		return end + 1
+	}
+	return at
+}
+
 func sqlName(tokens []sqlToken, at int) (string, int) {
 	if at >= len(tokens) || tokens[at].kind != 'i' {
 		return "", at
 	}
-	part := tokens[at].text
-	if strings.HasPrefix(part, "\"") {
-		part = strings.ReplaceAll(part[1:len(part)-1], "\"\"", "\"")
-	} else {
-		part = strings.ToLower(part)
+	// A double-quoted part keeps its case; a bracketed T-SQL part folds like
+	// a bare one, since SQL Server's default collations ignore case.
+	unquote := func(part string) string {
+		switch part[0] {
+		case '"':
+			return strings.ReplaceAll(part[1:len(part)-1], "\"\"", "\"")
+		case '[':
+			return strings.ToLower(strings.ReplaceAll(part[1:len(part)-1], "]]", "]"))
+		}
+		return strings.ToLower(part)
 	}
 	var name strings.Builder
-	name.WriteString(part)
+	name.WriteString(unquote(tokens[at].text))
 	at++
 	for at+1 < len(tokens) && tokens[at].text == "." && tokens[at+1].kind == 'i' {
-		part = tokens[at+1].text
-		if strings.HasPrefix(part, "\"") {
-			part = strings.ReplaceAll(part[1:len(part)-1], "\"\"", "\"")
-		} else {
-			part = strings.ToLower(part)
-		}
-		name.WriteString("." + part)
+		name.WriteString("." + unquote(tokens[at+1].text))
 		at += 2
 	}
 	return name.String(), at

@@ -121,6 +121,20 @@ func TestSQLDialectAndRecoveryContract(t *testing.T) {
 			wantRefs: []string{"app.teams", "app.users"},
 		},
 		{
+			name: "t-sql bracketed identifiers",
+			source: "CREATE TABLE [user] (id int, [position] varchar(MAX));\n" +
+				"CREATE TABLE [dbo].[Order Details] (user_id int REFERENCES [User](id));\n" +
+				"CREATE VIEW [a]]b] AS SELECT 1 FROM [dbo].[Order Details];\n",
+			wantIDs:  []string{"q.sql#user", "q.sql#dbo.order details", "q.sql#a]b"},
+			wantRefs: []string{"user", "dbo.order details"},
+		},
+		{
+			name:     "postgres array brackets stay punctuation",
+			source:   "CREATE TABLE app.t (tags text[], grid int[3][3]);\nSELECT tags[1], ARRAY['a', 'b'], grid[1:2] FROM app.t;\n",
+			wantIDs:  []string{"q.sql#app.t"},
+			wantRefs: []string{"app.t"},
+		},
+		{
 			name:           "malformed statements",
 			source:         "CREATE TABLE app.broken (id int;\nCREATE TABLE app.teams (id int);\nSELECT 1) FROM app.users;\nCREATE TABLE (id int);\nCREATE VIEW app.v AS SELECT 1;\n",
 			wantIDs:        []string{"q.sql#app.teams", "q.sql#app.v"},
