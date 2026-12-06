@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1 - 2026-12-07
+
+### Fixed
+
+- **SQL Server migrations are indexed.** T-SQL writes a delimited identifier in brackets (`CREATE TABLE [user]`, `REFERENCES [dbo].[request](id)`), and the SQL extractor read the brackets as punctuation: such a `CREATE` statement had no name and was dropped with its references, and `graft build` warned `CREATE TABLE has no name` for each file. On one repository of SQL Server migrations, 31 tables were missing from the graph. A bracketed identifier now reads as a name, `]]` as a literal `]`, and it folds to lower case as a bare name does, since SQL Server's default collations ignore case. A PostgreSQL array type or subscript (`int[]`, `tags[1]`, `ARRAY['a']`) is still punctuation. Graphs are rebuilt once, since the extractor version changed.
+
 ## 0.7.0 - 2026-11-26
 
 ### Fixed
