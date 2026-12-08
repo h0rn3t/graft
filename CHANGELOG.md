@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.2 - 2026-12-08
+
+### Changed
+
+- **A refresh after a small edit no longer rewrites the whole extraction cache.** Every build and every refresh before a query wrote `graft/.cache/extract.<extractor>.json` again in full, even when one file had changed: 22 MB on this repository. The entries that differ from the cache on disk now go to `extract-delta.<extractor>.json` beside it, named after the cache's generation, and the cache is rewritten whole only once a quarter of the files differ. A delta written against another generation is ignored. On this repository a rebuild after editing one file takes 284 ms instead of 336 ms, and writes 19 KB instead of 22 MB.
+- **`wiring.json` is no longer held whole in memory.** The graph is encoded straight into the file and hashed on the way, and read the same way, instead of being built as one byte slice first. The file and its revision are byte-identical to before.
+
 ## 0.7.1 - 2026-12-07
 
 ### Fixed
