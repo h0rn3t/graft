@@ -13,7 +13,7 @@ import (
 // other file goes through encoding/json, so the graph is always the one
 // json.Unmarshal returns.
 func decodeGraph(data []byte) (*GraphV1, error) {
-	if graph, ok := readGraph(data); ok {
+	if graph, ok := readGraph(bytes.NewReader(data), int64(len(data))); ok {
 		return graph, nil
 	}
 	var graph *GraphV1
@@ -23,15 +23,15 @@ func decodeGraph(data []byte) (*GraphV1, error) {
 	return graph, nil
 }
 
-// readGraph reads data token by token. It reports false for a file a
+// readGraph reads a file of size bytes from r token by token. It reports false for a file a
 // graphReader does not read as encoding/json would.
-func readGraph(data []byte) (*GraphV1, bool) {
+func readGraph(r io.Reader, size int64) (*GraphV1, bool) {
 	reader := graphReader{
 		// The reader gives up on a repeated name itself, which costs less
 		// than having the decoder track the names of every object.
-		dec:    jsontext.NewDecoder(bytes.NewReader(data), jsontext.AllowDuplicateNames(true)),
+		dec:    jsontext.NewDecoder(r, jsontext.AllowDuplicateNames(true)),
 		shared: make(map[string]string),
-		most:   len(data) / len("{}"),
+		most:   int(size / int64(len("{}"))),
 	}
 	graph := new(GraphV1)
 	if !reader.object(graph, (*graphReader).graphMember) {

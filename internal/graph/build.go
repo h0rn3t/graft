@@ -2,6 +2,7 @@ package graph
 
 import (
 	"cmp"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -88,10 +89,27 @@ type cachedFile struct {
 }
 
 type extractCache struct {
+	Version   int    `json:"version"`
+	Extractor string `json:"extractor"`
+	// Generation names this file, so a delta written against an earlier one
+	// is ignored. Empty in a cache written before deltas existed.
+	Generation string                `json:"generation,omitempty"`
+	Files      map[string]cachedFile `json:"files"`
+}
+
+// extractDelta holds the entries that differ from the extraction cache whose
+// Generation is Base, so a refresh after a small edit rewrites only them.
+type extractDelta struct {
 	Version   int                   `json:"version"`
 	Extractor string                `json:"extractor"`
+	Base      string                `json:"base"`
 	Files     map[string]cachedFile `json:"files"`
+	Removed   []string              `json:"removed"`
 }
+
+// extractDeltaShare is the share of a build's files a delta may hold before
+// the whole extraction cache is rewritten and the delta dropped.
+const extractDeltaShare = 4
 
 // extractCacheVersion changes with the on-disk shape of extractCache.
 const extractCacheVersion = 2
@@ -260,13 +278,19 @@ func buildGraph(root string, opts sourcefiles.Options, prior map[string]cachedFi
 		}
 		cachePath = filepath.Join(outDir, ".cache", "extract."+ExtractorID+".json")
 	}
+	// base is the extraction cache on disk that a delta write is measured against.
+	var base extractCache
 	if opts.NoReuse {
 		prior = nil
 	} else if prior == nil && cachePath != "" {
-		var disk extractCache
-		if data, err := os.ReadFile(cachePath); err == nil && json.Unmarshal(data, &disk) == nil &&
-			disk.Version == extractCacheVersion && disk.Extractor == ExtractorID {
-			prior = disk.Files
+		base = readExtractCache(cachePath)
+		prior = base.Files
+		if delta, ok := readExtractDelta(extractDeltaPath(cachePath), base.Generation); ok {
+			prior = maps.Clone(base.Files)
+			maps.Copy(prior, delta.Files)
+			for _, rel := range delta.Removed {
+				delete(prior, rel)
+			}
 		}
 	}
 	current := extractCache{Version: extractCacheVersion, Extractor: ExtractorID, Files: make(map[string]cachedFile, len(files))}
@@ -383,12 +407,9 @@ func buildGraph(root string, opts sourcefiles.Options, prior map[string]cachedFi
 		languageSet[extracted.language] = struct{}{}
 	}
 	if cachePath != "" && !opts.NoCacheWrite {
-		data, err := json.Marshal(current)
-		if err != nil {
-			return BuildResult{}, nil, fmt.Errorf("encode graph extraction cache: %w", err)
+		if err := writeExtractCache(cachePath, current, base); err != nil {
+			return BuildResult{}, nil, err
 		}
-		_ = fsutil.WriteFileAtomic(cachePath, data, 0o644) // A cache write failure only costs reuse on the next build.
-		pruneSidecars(filepath.Dir(cachePath), "extract")
 	}
 
 	edges, unresolved, unresolvedNames := resolveEdges(nodes, rawEdges, modules)
@@ -404,6 +425,84 @@ func buildGraph(root string, opts sourcefiles.Options, prior map[string]cachedFi
 	slices.Sort(result.Unsupported)
 	slices.Sort(result.Errors)
 	return result, current.Files, nil
+}
+
+// extractDeltaPath names the delta beside the extraction cache at cachePath.
+func extractDeltaPath(cachePath string) string {
+	return filepath.Join(filepath.Dir(cachePath), "extract-delta."+ExtractorID+".json")
+}
+
+// readExtractCache reads the extraction cache at cachePath; one that is
+// missing, malformed, or from another extractor reads as empty.
+func readExtractCache(cachePath string) extractCache {
+	var disk extractCache
+	data, err := os.ReadFile(cachePath)
+	if err != nil || json.Unmarshal(data, &disk) != nil ||
+		disk.Version != extractCacheVersion || disk.Extractor != ExtractorID {
+		return extractCache{}
+	}
+	return disk
+}
+
+// readExtractDelta reads the delta at deltaPath when it was written against
+// the extraction cache of the given generation.
+func readExtractDelta(deltaPath, generation string) (extractDelta, bool) {
+	if generation == "" {
+		return extractDelta{}, false
+	}
+	var delta extractDelta
+	data, err := os.ReadFile(deltaPath)
+	if err != nil || json.Unmarshal(data, &delta) != nil || delta.Version != extractCacheVersion ||
+		delta.Extractor != ExtractorID || delta.Base != generation {
+		return extractDelta{}, false
+	}
+	return delta, true
+}
+
+// writeExtractCache saves current: as a delta against base, the extraction
+// cache it was read from, while few entries differ from it, else as a whole
+// new cache. A write that fails only costs reuse on the next build.
+func writeExtractCache(cachePath string, current, base extractCache) error {
+	deltaPath := extractDeltaPath(cachePath)
+	if base.Generation != "" {
+		delta := extractDelta{
+			Version: extractCacheVersion, Extractor: ExtractorID, Base: base.Generation,
+			Files: make(map[string]cachedFile), Removed: make([]string, 0),
+		}
+		for rel, entry := range current.Files {
+			// One source hash always extracts the same way, so the stamps decide.
+			old, ok := base.Files[rel]
+			if !ok || old.Hash != entry.Hash || old.Size != entry.Size || old.MTimeMS != entry.MTimeMS ||
+				old.Error != entry.Error || old.Limitation != entry.Limitation {
+				delta.Files[rel] = entry
+			}
+		}
+		for rel := range base.Files {
+			if _, ok := current.Files[rel]; !ok {
+				delta.Removed = append(delta.Removed, rel)
+			}
+		}
+		if (len(delta.Files)+len(delta.Removed))*extractDeltaShare <= len(current.Files) {
+			slices.Sort(delta.Removed)
+			data, err := json.Marshal(&delta)
+			if err != nil {
+				return fmt.Errorf("encode graph extraction cache delta: %w", err)
+			}
+			_ = fsutil.WriteFileAtomic(deltaPath, data, 0o644)
+			return nil
+		}
+	}
+	current.Generation = rand.Text()
+	data, err := json.Marshal(&current)
+	if err != nil {
+		return fmt.Errorf("encode graph extraction cache: %w", err)
+	}
+	if fsutil.WriteFileAtomic(cachePath, data, 0o644) == nil {
+		_ = os.Remove(deltaPath) // A delta left behind names the old generation and is ignored.
+	}
+	pruneSidecars(filepath.Dir(cachePath), "extract")
+	pruneSidecars(filepath.Dir(cachePath), "extract-delta")
+	return nil
 }
 
 // nativeSupported reports whether a native Go adapter extracts file.

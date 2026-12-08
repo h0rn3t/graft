@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"bufio"
 	"bytes"
 	"cmp"
 	"crypto/sha256"
@@ -9,6 +10,7 @@ import (
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -29,7 +31,27 @@ func WiringPath(outDir string) string {
 
 // Read loads a wiring graph from path.
 func Read(path string) (*GraphV1, error) {
-	data, err := os.ReadFile(path)
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }() // read-only: nothing to flush
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	// The file streams through the reader and the hash at once; only a file
+	// the reader declines is read whole, from the same open file, so the
+	// revision names the bytes decoded even if path is replaced meanwhile.
+	hash := sha256.New()
+	if graph, ok := readGraph(io.TeeReader(file, hash), info.Size()); ok {
+		graph.revision = hex.EncodeToString(hash.Sum(nil))
+		return graph, nil
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	data, err := io.ReadAll(file)
 	if err != nil {
 		return nil, err
 	}
@@ -101,18 +123,30 @@ func sortedGraph(graph GraphV1) GraphV1 {
 
 // writeSortedGraph persists a graph sortedGraph returned.
 func writeSortedGraph(sorted GraphV1, outDir string) (revision string, err error) {
-	path := WiringPath(outDir)
-	// json/v2 escapes neither HTML characters nor U+2028/U+2029, matching the
-	// JSON.stringify output TypeScript builds write.
-	data, err := jsonv2.Marshal(sorted, jsontext.WithIndent("  "), jsonv2.Deterministic(true))
-	if err != nil {
-		return "", fmt.Errorf("encode graph: %w", err)
+	// The graph streams into the file and the hash at once, never whole in memory.
+	hash := sha256.New()
+	var encodeErr error
+	err = fsutil.WriteAtomic(WiringPath(outDir), 0o644, func(file io.Writer) error {
+		buffered := bufio.NewWriterSize(file, 1<<16) // the encoder flushes in pieces too small for a write each
+		w := io.MultiWriter(buffered, hash)
+		// json/v2 escapes neither HTML characters nor U+2028/U+2029, matching the
+		// JSON.stringify output TypeScript builds write.
+		encodeErr = jsonv2.MarshalWrite(w, &sorted, jsontext.WithIndent("  "), jsonv2.Deterministic(true))
+		if encodeErr != nil {
+			return encodeErr
+		}
+		if _, err := w.Write([]byte{'\n'}); err != nil {
+			return err
+		}
+		return buffered.Flush()
+	})
+	if encodeErr != nil {
+		return "", fmt.Errorf("encode graph: %w", encodeErr)
 	}
-	data = append(data, '\n')
-	if err := fsutil.WriteFileAtomic(path, data, 0o644); err != nil {
+	if err != nil {
 		return "", fmt.Errorf("write graph: %w", err)
 	}
-	return graphRevision(data), nil
+	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
 // sortNodesByID returns a copy of nodes in localeCompare order of their ids;

@@ -666,7 +666,7 @@ func goldenPrivateCache(rel string) bool {
 		if name == "savings-pending" || name == "ask-terms.json" {
 			return true
 		}
-		if strings.HasSuffix(name, ".json") && (strings.HasPrefix(name, "extract.") || strings.HasPrefix(name, "fingerprint.")) {
+		if strings.HasSuffix(name, ".json") && (strings.HasPrefix(name, "extract.") || strings.HasPrefix(name, "extract-delta.") || strings.HasPrefix(name, "fingerprint.")) {
 			return true
 		}
 	}

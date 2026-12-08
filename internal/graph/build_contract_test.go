@@ -3,6 +3,7 @@ package graph
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -441,5 +442,94 @@ func TestBuildGraphExtractionCacheFailureContract(t *testing.T) {
 	}
 	if got.Parsed != 1 || len(got.Errors) != 0 {
 		t.Errorf("BuildGraph(%q, %#v) after cache write failure = (parsed %d, errors %v), want (1, none)", root, opts, got.Parsed, got.Errors)
+	}
+}
+
+func TestBuildGraphExtractionCacheDeltaContract(t *testing.T) {
+	root := t.TempDir()
+	outDir := filepath.Join(root, "graft")
+	write := func(rel, source string) {
+		t.Helper()
+		path := filepath.Join(root, rel)
+		if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
+			t.Fatalf("WriteFile(%q) error = %v", path, err)
+		}
+	}
+	for _, name := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"} {
+		write(name+".ts", "export function "+name+"() {}\n")
+	}
+	opts := sourcefiles.Options{OutDir: outDir, Extensions: []string{".ts"}}
+	build := func(opts sourcefiles.Options) BuildResult {
+		t.Helper()
+		got, err := BuildGraph(root, opts)
+		if err != nil {
+			t.Fatalf("BuildGraph(%q, %#v) error = %v, want nil", root, opts, err)
+		}
+		return got
+	}
+	cachePath := filepath.Join(outDir, ".cache", "extract."+ExtractorID+".json")
+	deltaPath := filepath.Join(outDir, ".cache", "extract-delta."+ExtractorID+".json")
+	read := func(path string) []byte {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("ReadFile(%q) error = %v", path, err)
+		}
+		return data
+	}
+	build(opts)
+	before := read(cachePath)
+
+	// One edit and one removal of twelve files stay within the delta.
+	write("a.ts", "export function renamed() {}\n")
+	if err := os.Remove(filepath.Join(root, "b.ts")); err != nil {
+		t.Fatal(err)
+	}
+	edited := build(opts)
+	if edited.Parsed != 1 || edited.Reused != 10 {
+		t.Errorf("BuildGraph after one edit = (parsed %d, reused %d), want (1, 10)", edited.Parsed, edited.Reused)
+	}
+	if after := read(cachePath); !bytes.Equal(before, after) {
+		t.Errorf("extraction cache rewritten after one edit, want it kept and the edit in %q", deltaPath)
+	}
+	var delta extractDelta
+	if err := json.Unmarshal(read(deltaPath), &delta); err != nil {
+		t.Fatalf("Unmarshal(%q) error = %v", deltaPath, err)
+	}
+	if got := slices.Sorted(maps.Keys(delta.Files)); !slices.Equal(got, []string{"a.ts"}) || !slices.Equal(delta.Removed, []string{"b.ts"}) {
+		t.Errorf("delta = (files %v, removed %v), want ([a.ts], [b.ts])", got, delta.Removed)
+	}
+
+	again := build(opts)
+	fresh := build(sourcefiles.Options{OutDir: outDir, Extensions: []string{".ts"}, NoReuse: true, NoCacheWrite: true})
+	if again.Parsed != 0 || again.Reused != 11 || !reflect.DeepEqual(again.Graph, fresh.Graph) {
+		t.Errorf("BuildGraph from cache and delta = (parsed %d, reused %d, graph equal %t), want (0, 11, true)",
+			again.Parsed, again.Reused, reflect.DeepEqual(again.Graph, fresh.Graph))
+	}
+
+	// A delta written against another generation is ignored, never applied.
+	// Applied, its removal of c.ts would make the build parse c.ts again.
+	delta = extractDelta{Version: extractCacheVersion, Extractor: ExtractorID, Base: "other", Removed: []string{"c.ts"}}
+	data, err := json.Marshal(&delta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(deltaPath, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if stale := build(opts); stale.Parsed != 1 || !reflect.DeepEqual(stale.Graph, fresh.Graph) {
+		t.Errorf("BuildGraph with a stale delta = (parsed %d, graph equal %t), want (1, true)", stale.Parsed, reflect.DeepEqual(stale.Graph, fresh.Graph))
+	}
+
+	// Edits past the delta's share rewrite the cache and drop the delta.
+	for _, name := range []string{"c", "d", "e"} {
+		write(name+".ts", "export function "+name+"Next() {}\n")
+	}
+	build(opts)
+	if after := read(cachePath); bytes.Equal(before, after) {
+		t.Errorf("extraction cache kept after edits past the delta share, want it rewritten")
+	}
+	if _, err := os.Stat(deltaPath); !os.IsNotExist(err) {
+		t.Errorf("Stat(%q) after a full rewrite error = %v, want not exist", deltaPath, err)
 	}
 }

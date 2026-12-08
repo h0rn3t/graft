@@ -3,6 +3,7 @@ package fsutil
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -41,6 +42,41 @@ func TestWriteFileAtomic(t *testing.T) {
 		if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
 			t.Errorf("os.Lstat(%q) = %v, %v, want a symlink that still exists", link, info, err)
 		}
+	})
+}
+
+func TestWriteAtomic(t *testing.T) {
+	t.Run("streams the content", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "graph.json")
+		err := WriteAtomic(path, 0o644, func(w io.Writer) error {
+			for _, part := range []string{"ne", "w"} {
+				if _, err := io.WriteString(w, part); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("WriteAtomic(%q) error = %v, want nil", path, err)
+		}
+		assertFile(t, path, "new", 0o644)
+	})
+	t.Run("a failed write keeps the old file", func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "graph.json")
+		writeFile(t, path, "old", 0o644)
+		failed := errors.New("encode failed")
+		err := WriteAtomic(path, 0o644, func(w io.Writer) error {
+			if _, err := io.WriteString(w, "half"); err != nil {
+				return err
+			}
+			return failed
+		})
+		if !errors.Is(err, failed) {
+			t.Errorf("WriteAtomic(%q) error = %v, want %v", path, err, failed)
+		}
+		assertFile(t, path, "old", 0o644)
+		assertNoTemporaries(t, dir)
 	})
 }
 

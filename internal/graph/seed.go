@@ -121,7 +121,7 @@ func seedGraphFromWorktree(root, outDir string) (string, bool, error) {
 	}
 	for _, entry := range entries {
 		name := entry.Name()
-		if name != "ask-index.json" && !strings.HasPrefix(name, "extract.") && !strings.HasPrefix(name, "fingerprint.") {
+		if name != "ask-index.json" && !strings.HasPrefix(name, "extract.") && !strings.HasPrefix(name, "extract-delta.") && !strings.HasPrefix(name, "fingerprint.") {
 			continue
 		}
 		if !entry.Type().IsRegular() {

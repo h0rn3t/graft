@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -174,7 +175,7 @@ func TestGraphReaderReadsEveryField(t *testing.T) {
 		"written":     writtenGraph(t, sampleGraph(3, 40)),
 		"every field": everyField,
 	} {
-		got, ok := readGraph(data)
+		got, ok := readGraph(bytes.NewReader(data), int64(len(data)))
 		if !ok {
 			t.Errorf("readGraph(%s) gave up on %s, want it read", name, data)
 			continue
@@ -215,4 +216,21 @@ func FuzzRead(f *testing.F) {
 		f.Add([]byte(text))
 	}
 	f.Fuzz(checkReadMatchesJSON)
+}
+
+func TestWriteSortedGraphRevisionNamesFile(t *testing.T) {
+	t.Parallel()
+	outDir := t.TempDir()
+	revision, err := writeSortedGraph(sortedGraph(sampleGraph(3, 40)), outDir)
+	if err != nil {
+		t.Fatalf("writeSortedGraph() error = %v, want nil", err)
+	}
+	data, err := os.ReadFile(WiringPath(outDir))
+	if err != nil {
+		t.Fatalf("os.ReadFile(%q) error = %v, want nil", WiringPath(outDir), err)
+	}
+	sum := sha256.Sum256(data)
+	if want := hex.EncodeToString(sum[:]); revision != want {
+		t.Errorf("writeSortedGraph() revision = %q, want %q, the SHA-256 of the file written", revision, want)
+	}
 }
