@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.0 - 2026-12-14
+
+### Added
+
+- **MCP answers can be sized to what the agent needs.** `graft_read_symbol` takes `include_callees` (`auto` spends at most a quarter of the budget on helpers; `signatures`, `none`, or `source`, the default). `graft_file_api` takes `also`, `budget` and `view: "compact"`, which drops fields and docs; `graft_trace_calls` takes `also` and `budget`. Passing `seen` with refs from earlier answers skips bodies already in context.
+- **opencode gets a routing guide.** The plugin adds a guide of under 300 tokens to the system context, so the model calls graft tools directly instead of spending a step on `search()`.
+- **An MCP replay benchmark** (`benchmarks/`). On its 10 tasks the new defaults cost 14,990 tokens instead of 17,469, and the compact options 8,761.
+
+### Changed
+
+- **`graft_find_code` excerpts follow the question.** A long definition is cut to the window with the most distinct query terms, and a second window when it shows an operation the first lacks.
+
 ## 0.7.2 - 2026-12-08
 
 ### Changed
