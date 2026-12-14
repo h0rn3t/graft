@@ -19,6 +19,9 @@ import (
 )
 
 type readResult struct {
+	Ref        string     `json:"ref,omitempty"`
+	Unchanged  bool       `json:"unchanged,omitempty"`
+	Signature  string     `json:"signature,omitempty"`
 	ID         string     `json:"id"`
 	Name       string     `json:"name"`
 	Kind       graph.Kind `json:"kind"`
@@ -86,8 +89,10 @@ func runRead(opts callersOptions, stdout, stderr io.Writer) int {
 		writeDiagnostic(stderr, "%v\n", err)
 		return 1
 	}
+	result.useReference(opts)
 	text := renderReadResult(result, opts.jsonOutput)
 	if required := savings.Tokens(savings.Length(text + diagnostics.String())); required > budget {
+		result.Ref = ""
 		fitted, ok := fitReadResult(workspace.Loaded[match.child].Graph, match.node, result, required, opts.mcp, func(candidate readResult) bool {
 			return savings.Tokens(savings.Length(renderReadResult(candidate, opts.jsonOutput)+diagnostics.String())) <= budget
 		})
@@ -100,8 +105,8 @@ func runRead(opts callersOptions, stdout, stderr io.Writer) int {
 			return readMissStatus(opts)
 		}
 		result = fitted
-	} else {
-		addReadCallees(root, workspace, match, &result, budget, diagnostics.String(), opts.jsonOutput, sources)
+	} else if opts.calleeMode != "none" {
+		addReadCallees(root, workspace, match, &result, budget, diagnostics.String(), opts, sources)
 	}
 	if _, err := io.WriteString(stderr, diagnostics.String()); err != nil {
 		return 1
@@ -269,21 +274,45 @@ const readCalleeLimit = 8
 // needs its helpers next, and each follow-up read costs a model round. A
 // callee is inlined when it fits the remaining budget and otherwise listed as
 // a pointer; one whose source fails the freshness check is a pointer too.
-func addReadCallees(root string, workspace graph.WorkspaceGraphs, match readMatch, result *readResult, budget int, diagnostics string, asJSON bool, sources map[string]string) {
+func addReadCallees(root string, workspace graph.WorkspaceGraphs, match readMatch, result *readResult, budget int, diagnostics string, opts callersOptions, sources map[string]string) {
+	const unitsPerToken, helperBudgetDivisor = 4, 4
+	helperLimit := budget * unitsPerToken / helperBudgetDivisor
+	helperChars := 0
 	child := workspace.Loaded[match.child]
 	prefix := ""
 	if child.Name != "" {
 		prefix = child.Name + "/"
 	}
-	nodes := make(map[string]graph.NodeV1, len(child.Graph.Nodes))
-	for _, node := range child.Graph.Nodes {
-		nodes[node.ID] = node
+	nodes := make(map[string]*graph.NodeV1, len(child.Graph.Nodes))
+	for i := range child.Graph.Nodes {
+		n := &child.Graph.Nodes[i]
+		nodes[n.ID] = n
 	}
 	from, to, _ := spanLines(match.node.Span)
 	dir := path.Dir(match.node.Path)
 	seen := map[string]bool{match.node.ID: true}
-	fits := func() bool {
-		return savings.Tokens(savings.Length(diagnostics+renderReadResult(*result, asJSON))) <= budget
+	// Text entries are additive. JSON escaping and separators still need
+	// the complete encoded candidate.
+	used := savings.Length(diagnostics)
+	if !opts.jsonOutput {
+		used += savings.Length(renderReadResult(*result, false)) + len(calleeHeading)
+	}
+	appendIfFits := func(candidate readResult) bool {
+		if opts.jsonOutput {
+			result.Callees = append(result.Callees, candidate)
+			if savings.Tokens(used+savings.Length(renderReadResult(*result, true))) <= budget {
+				return true
+			}
+			result.Callees = result.Callees[:len(result.Callees)-1]
+			return false
+		}
+		size := savings.Length(renderCallee(candidate))
+		if savings.Tokens(used+size) > budget {
+			return false
+		}
+		used += size
+		result.Callees = append(result.Callees, candidate)
+		return true
 	}
 	for _, edge := range child.Graph.Edges {
 		if len(result.Callees) == readCalleeLimit {
@@ -294,27 +323,59 @@ func addReadCallees(root string, workspace graph.WorkspaceGraphs, match readMatc
 		}
 		seen[edge.Target] = true
 		callee, ok := nodes[edge.Target]
-		if !ok || callee.Kind == "file" || callee.Span == "" || path.Dir(callee.Path) != dir || graph.IsCopy(callee) {
+		if !ok || callee.Kind == "file" || callee.Span == "" || path.Dir(callee.Path) != dir || graph.IsCopy(*callee) {
 			continue
 		}
 		if start, end, ok := spanLines(callee.Span); ok && callee.Path == match.node.Path && start >= from && end <= to {
 			continue
 		}
 		pointerOnly := readResult{ID: prefix + callee.ID, Name: callee.Name, Kind: callee.Kind, Pointer: prefix + callee.Path + ":" + callee.Span}
-		if code, err := readSymbolSource(root, filepath.Join(child.Name, callee.Path), child.Graph, callee, sources); err == nil {
-			inlined := pointerOnly
-			inlined.Code, inlined.SourceHash = code, sourcefiles.Hash(code)
-			result.Callees = append(result.Callees, inlined)
-			if fits() {
+		if opts.calleeMode != "signatures" {
+			if code, err := readSymbolSource(root, filepath.Join(child.Name, callee.Path), child.Graph, *callee, sources); err == nil {
+				inlined := pointerOnly
+				inlined.Code, inlined.SourceHash = code, sourcefiles.Hash(code)
+				inlined.useReference(opts)
+				cost := savings.Length(inlined.Code)
+
+				if (opts.calleeMode != "auto" || helperChars+cost <= helperLimit) && appendIfFits(inlined) {
+					helperChars += cost
+					continue
+				}
+			}
+		}
+		if (opts.calleeMode == "auto" || opts.calleeMode == "signatures") && callee.Signature != nil {
+			signed := pointerOnly
+			signed.Signature = *callee.Signature
+			if appendIfFits(signed) {
 				continue
 			}
-			result.Callees = result.Callees[:len(result.Callees)-1]
 		}
-		result.Callees = append(result.Callees, pointerOnly)
-		if !fits() {
-			result.Callees = result.Callees[:len(result.Callees)-1]
+		if !appendIfFits(pointerOnly) {
 			return
 		}
+	}
+}
+
+const calleeHeading = "\nDirect callees in this directory:\n"
+
+func renderCallee(callee readResult) string {
+	if callee.Signature != "" {
+		return fmt.Sprintf("%s · %s\n", callee.Signature, callee.Pointer)
+	}
+	if callee.Code == "" && !callee.Unchanged {
+		return fmt.Sprintf("%s · %s · %s — not inlined; read it by name\n", callee.Name, callee.Kind, callee.Pointer)
+	}
+	return renderReadResult(callee, false)
+}
+
+func (result *readResult) useReference(opts callersOptions) {
+	if !opts.references {
+		return
+	}
+	result.Ref = contentRef(opts.root, result.Pointer, result.SourceHash, result.Code)
+	if slices.Contains(opts.seen, result.Ref) {
+		result.Unchanged = true
+		result.Code = ""
 	}
 }
 
@@ -324,20 +385,26 @@ func renderReadResult(result readResult, asJSON bool) string {
 		return string(data) + "\n"
 	}
 	var out strings.Builder
-	fmt.Fprintf(&out, "%s · %s · %s\nsourceHash: %s\n", result.Name, result.Kind, result.Pointer, result.SourceHash)
+	fmt.Fprintf(&out, "%s · %s · %s\n", result.Name, result.Kind, result.Pointer)
+	if result.Ref != "" {
+		fmt.Fprintf(&out, "ref: %s\n", result.Ref)
+	}
+	if result.Unchanged {
+		out.WriteString("unchanged; source already supplied\n")
+	} else {
+		fmt.Fprintf(&out, "sourceHash: %s\n", result.SourceHash)
+	}
 	if result.Note != "" {
 		fmt.Fprintf(&out, "note: %s\n", result.Note)
 	}
-	fmt.Fprintf(&out, "\n```\n%s\n```\n", result.Code)
+	if !result.Unchanged {
+		fmt.Fprintf(&out, "\n```\n%s\n```\n", result.Code)
+	}
 	if len(result.Callees) > 0 {
-		out.WriteString("\nDirect callees in this directory:\n")
+		out.WriteString(calleeHeading)
 	}
 	for _, callee := range result.Callees {
-		if callee.Code == "" {
-			fmt.Fprintf(&out, "%s · %s · %s — not inlined; read it by name\n", callee.Name, callee.Kind, callee.Pointer)
-			continue
-		}
-		out.WriteString(renderReadResult(callee, false))
+		out.WriteString(renderCallee(callee))
 	}
 	return out.String()
 }

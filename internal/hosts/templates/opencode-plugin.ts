@@ -5,18 +5,42 @@
  * opencode has no command hooks, so this plugin forwards the events graft
  * learns from to `graft _hook <sub>` with a Claude-style JSON payload marked
  * `graft_host: "opencode"`, and adds the facts graft returns to the session's
- * system prompt:
+ * system prompt, after a short guide to calling graft's MCP tools directly:
  *
  *   session start (1.x `session.created`, 2.x first prompt) -> session-start
  *   shell `tool.execute.after` (`bash` on 1.x, `shell` on 2.x) -> tool-savings
  *   turn end (1.x `session.idle`, 2.x `session.execution.*`)  -> stop
  *
  * It fails open: when graft is missing, fails or runs past five seconds, the
- * plugin changes nothing. GRAFT_NO_MICROSKILLS turns it off.
+ * plugin adds no facts. GRAFT_NO_MICROSKILLS turns the facts off. The guide
+ * never calls a tool; it is skipped when 2.x reports neither Code Mode nor
+ * native graft tools.
  */
 import { spawnSync } from "node:child_process";
 
 const TIMEOUT_MS = 5_000;
+
+/** The routing guide; Code Mode's own prompt otherwise sends the model to search() first. */
+const GUIDE = `Graft tools, when present (Code Mode: tools.graft in execute; else native graft_* tools), are verified: call them directly, without search(). Example: return await tools.graft.graft_read_symbol({symbol:"Run",include_callees:"none"})
+- graft_read_symbol {symbol, include_callees?, also?}: "none" for the definition alone, "source" when a direct helper's logic matters. Related definitions: symbol plus up to 7 also, without include_callees.
+- graft_file_api {file, view?, also?}: "compact" for names, signatures and spans; "full" for fields and docs.
+- graft_find_code {query, in?, intent?}: unknown location; intent "lookup" or "edit".
+- graft_trace_calls {symbol, direction?, depth?, also?}: callers ("in") or callees ("out").
+- graft_find_all {pattern, in?}: every occurrence.
+- graft_repo_map {max_dirs?}: orientation. graft_check_freshness {}: index drift.
+Keep path::name and scope/ selectors as returned. Stop once the answer has its evidence; read only what is missing, by exact selector.
+If a tool or option is missing or rejected, search once for that tool and retry only if its schema allows the call. If access is denied or no tool is found, drop that route: no aliases, no setting changes.`;
+
+/** Appends text unless the context already holds it: 1.x keeps strings, 2.x text parts. */
+function addOnce(system: any, text: string, part: boolean) {
+  if (!text || !Array.isArray(system)) return;
+  if (system.some((s: any) => (typeof s === "string" ? s : s?.text) === text)) return;
+  system.push(part ? { type: "text", text } : text);
+}
+
+/** Whether a 2.x tool map can reach graft; an unknown map keeps the guide. */
+const graftReachable = (tools: any): boolean =>
+  !tools || typeof tools !== "object" || Object.keys(tools).some((name) => name === "execute" || name.includes("graft_"));
 
 /** One graft hook call; the context it returns, "" on any failure. */
 function graftHook(sub: string, payload: Record<string, unknown>): string {
@@ -86,8 +110,8 @@ const server = async ({ directory }: any) => {
       else if (event?.type === "session.idle") graft.stop(props.sessionID);
     },
     "experimental.chat.system.transform": async (input: any, output: any) => {
-      const text = graft.facts(input?.sessionID);
-      if (text && Array.isArray(output?.system)) output.system.push(text);
+      addOnce(output?.system, GUIDE, false);
+      addOnce(output?.system, graft.facts(input?.sessionID), false);
     },
     "tool.execute.after": async (input: any, output: any) => {
       const exit = typeof output?.metadata?.exit === "number" ? output.metadata.exit : undefined;
@@ -102,8 +126,8 @@ const setup = async (ctx: any) => {
   try {
     await ctx.session.hook("prompt", async (e: any) => graft.start(e?.sessionID));
     await ctx.session.hook("context", (e: any) => {
-      const text = graft.facts(e?.sessionID);
-      if (text && Array.isArray(e?.system)) e.system.push({ type: "text", text });
+      if (graftReachable(e?.tools)) addOnce(e?.system, GUIDE, true);
+      addOnce(e?.system, graft.facts(e?.sessionID), true);
     });
     await ctx.tool.hook("execute.after", async (e: any) => {
       const ok = e?.status === "completed";

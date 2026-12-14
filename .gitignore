@@ -39,3 +39,5 @@ openspec/
 # Local agent instructions.
 CLAUDE.md
 AGENTS.md
+
+/benchmarks/__pycache__/

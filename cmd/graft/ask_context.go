@@ -77,7 +77,7 @@ func writeAskResult(opts callersOptions, result graph.AskResult, stdout, stderr 
 		return 1
 	}
 	if opts.references {
-		applyAskSeen(&result, opts.seen)
+		applyScopedSeen(&result, opts.seen, opts.root)
 	}
 	if opts.queryNote != "" {
 		result.Note = strings.TrimSpace(opts.queryNote + "\n" + result.Note)
@@ -173,14 +173,18 @@ func fitAskBudget(result graph.AskResult, budget int, asJSON, mcp bool, overhead
 	return result, nil
 }
 
-func applyAskSeen(result *graph.AskResult, seen []string) {
+func contentRef(root, pointer, hash, code string) string {
+	h := sha256.Sum256([]byte(root + "\x00" + pointer + "\x00" + hash + "\x00" + code))
+	return hex.EncodeToString(h[:12])
+}
+
+func applyScopedSeen(result *graph.AskResult, seen []string, root string) {
 	for index := range result.Hits {
 		hit := &result.Hits[index]
 		if hit.Code == "" {
 			continue
 		}
-		hash := sha256.Sum256([]byte(hit.Pointer + "\x00" + hit.SourceHash + "\x00" + hit.Code))
-		hit.ContentRef = fmt.Sprintf("%x", hash[:12])
+		hit.ContentRef = contentRef(root, hit.Pointer, hit.SourceHash, hit.Code)
 		hit.Unchanged = slices.Contains(seen, hit.ContentRef)
 		if hit.Unchanged {
 			hit.Code = ""
@@ -204,16 +208,45 @@ func setAskSourceHashes(wiring graph.GraphV1, hits []graph.AskHit) {
 
 // setAskSelectors names each symbol hit as a read takes it, Owner.member for a
 // method. A hit's title is its name, followed by " · kind" for a ranked one.
-func setAskSelectors(wiring graph.GraphV1, hits []graph.AskHit) {
-	wanted := make(map[string]int, len(hits))
-	for i, hit := range hits {
+func setAskSelectors(wiring graph.GraphV1, hits []graph.AskHit, ranking *graph.AskRankingMetadata) {
+	wanted := make(map[string][]*graph.AskHit)
+	add := func(hit *graph.AskHit) {
 		name, _, _ := strings.Cut(hit.Title, " · ")
-		wanted[name+"\x00"+hit.Pointer] = i
+		key := name + "\x00" + hit.Pointer
+		wanted[key] = append(wanted[key], hit)
+	}
+	for i := range hits {
+		add(&hits[i])
+	}
+	if ranking != nil {
+		for _, g := range ranking.Groups {
+			for i := range g.Hits {
+				add(&g.Hits[i])
+			}
+			for i := range g.BaselineHits {
+				add(&g.BaselineHits[i])
+			}
+		}
+		for i := range ranking.Baseline {
+			add(&ranking.Baseline[i].Hit)
+		}
+	}
+	counts := make(map[string]int)
+	for _, node := range wiring.Nodes {
+		if _, key, ok := strings.Cut(node.ID, "#"); ok {
+			counts[key]++
+		}
 	}
 	for _, node := range wiring.Nodes {
-		i, ok := wanted[node.Name+"\x00"+node.Path+":"+node.Span]
-		if _, selector, qualified := strings.Cut(node.ID, "#"); ok && qualified {
-			hits[i].Selector = selector
+		_, selector, ok := strings.Cut(node.ID, "#")
+		if !ok {
+			continue
+		}
+		for _, hit := range wanted[node.Name+"\x00"+node.Path+":"+node.Span] {
+			hit.Selector = selector
+			if counts[selector] > 1 {
+				hit.Selector = node.Path + "::" + selector
+			}
 		}
 	}
 }

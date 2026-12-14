@@ -58,20 +58,24 @@ var mcpAliases = map[string]string{
 	"graft_check":    "graft_check_freshness",
 }
 
+var mcpSeenSchema = map[string]any{"type": "array", "maxItems": 256, "items": map[string]any{"type": "string"}, "description": "[] gets refs, reuse to omit unchanged"}
+var mcpAlsoSchema = map[string]any{"type": "array", "maxItems": 7, "items": map[string]any{"type": "string"}}
+var mcpBudgetSchema = map[string]any{"type": "integer", "minimum": 128, "maximum": mcpBudgetCeiling, "description": "estimated tokens, default 2000"}
+
 var mcpTools = []mcpToolDefinition{
 	{
 		Name:        "graft_find_code",
-		Description: "Discover code when the symbol or location is unknown. Returns ranked hits with exact spans and their source, whole while the budget lasts, and the call flow among them. If you already know a symbol, use graft_read_symbol directly; do not search again to expand a known hit.",
+		Description: "Discover unknown code by question. Expand truncated hits with graft_read_symbol.",
 		AlwaysLoad:  true,
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"query":  map[string]any{"type": "string", "description": "what you want to understand, in plain words"},
+				"query":  map[string]any{"type": "string", "description": "question"},
 				"limit":  map[string]any{"type": "number", "description": "max ranked matches (default 5)"},
 				"full":   map[string]any{"type": "boolean", "description": "inline every hit whole, cutting the lowest-ranked to fit the budget"},
-				"budget": map[string]any{"type": "integer", "minimum": 128, "maximum": mcpBudgetCeiling, "description": "response budget in estimated tokens, default 2000"},
+				"budget": mcpBudgetSchema,
 				"intent": map[string]any{"type": "string", "enum": []string{"lookup", "edit"}, "description": "edit adds direct callers, dependencies and tests"},
-				"seen":   map[string]any{"type": "array", "maxItems": 256, "items": map[string]any{"type": "string"}, "description": "content refs: [] returns refs; prior refs omit unchanged source"},
+				"seen":   mcpSeenSchema,
 				"in":     map[string]any{"type": "string", "description": "only nodes under this path prefix"},
 			},
 			"required": []string{"query"},
@@ -79,12 +83,18 @@ var mcpTools = []mcpToolDefinition{
 	},
 	{
 		Name:        "graft_file_api",
-		Description: "Signatures-only view of one file — every definition's signature + line span, ~10× cheaper than reading the file ($0, no LLM).",
+		Description: "File signatures and spans. Use also for related files, compact to skip fields and docs.",
 		AlwaysLoad:  true,
 		InputSchema: map[string]any{
-			"type":       "object",
-			"properties": map[string]any{"file": map[string]any{"type": "string", "description": "repo-relative path (or unique basename) of the file"}},
-			"required":   []string{"file"},
+			"type": "object",
+			"properties": map[string]any{
+				"also":   mcpAlsoSchema,
+				"budget": mcpBudgetSchema,
+				"seen":   mcpSeenSchema,
+				"view":   map[string]any{"type": "string", "enum": []string{"compact", "full"}},
+				"file":   map[string]any{"type": "string", "description": "relative path or unique basename"},
+			},
+			"required": []string{"file"},
 		},
 	},
 	{
@@ -94,16 +104,19 @@ var mcpTools = []mcpToolDefinition{
 	},
 	{
 		Name:        "graft_trace_calls",
-		Description: "Structural edges for a symbol: direct callers by default (who depends on it), direction:\"out\" for callees. depth>1, or \"all\", walks the transitive blast radius — every source that breaks if it changes; run it before a multi-file refactor. to:<symbol> instead returns the shortest call chain between the two, through interface implementations.",
+		Description: "Trace callers or callees. Use depth all before multi-file refactors. Batch related roots with also, or use to for a single shortest path.",
 		AlwaysLoad:  true,
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
 				"symbol":    map[string]any{"type": "string", "description": "name, Class.method or pkg.Fn; a file path works too"},
+				"also":      mcpAlsoSchema,
+				"budget":    mcpBudgetSchema,
+				"seen":      mcpSeenSchema,
 				"direction": map[string]any{"type": "string", "enum": []string{"in", "out"}, "description": "\"in\" (default) callers, \"out\" callees"},
-				"depth":     map[string]any{"description": "walk depth (default 1); \"all\" for the full closure; with to: the longest chain to try (default 10)"},
-				"in":        map[string]any{"type": "string", "description": "only nodes under this path prefix, e.g. server/src"},
-				"to":        map[string]any{"type": "string", "description": "second symbol: the shortest chain from symbol to it, instead of edges"},
+				"depth":     map[string]any{"description": "default 1 or 10 with to; all for full closure"},
+				"in":        map[string]any{"type": "string", "description": "path prefix"},
+				"to":        map[string]any{"type": "string", "description": "shortest path target"},
 			},
 			"required": []string{"symbol"},
 		},
@@ -133,14 +146,16 @@ var mcpTools = []mcpToolDefinition{
 	},
 	{
 		Name:        "graft_read_symbol",
-		Description: "Read a known symbol directly, no search or file API first: its complete source, span and hash, plus its callees in the same directory. Several known symbols? Read them in ONE call: symbol plus also: [the others] (8 in all, one shared budget) — each extra call costs a model round. Production definitions win over test copies. A definition over the budget comes back as its members' outline or its head, with ⋮ lines naming what was left out.",
+		Description: "Read known symbols directly with source, span and hash. Use also for up to 8 related definitions sharing one budget without callees. Large definitions return an outline or head.",
 		AlwaysLoad:  true,
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"symbol": map[string]any{"type": "string", "description": "exact name, node ID or path::name (child prefix in a workspace)"},
-				"also":   map[string]any{"type": "array", "maxItems": 7, "items": map[string]any{"type": "string"}, "description": "more symbols for this call, sharing its budget, without callees"},
-				"budget": map[string]any{"type": "integer", "minimum": 128, "maximum": mcpBudgetCeiling, "description": "estimated-token budget, default 2000; callees fill what the definitions leave"},
+				"symbol":          map[string]any{"type": "string", "description": "exact name, node ID or path::name (child prefix in a workspace)"},
+				"also":            mcpAlsoSchema,
+				"seen":            mcpSeenSchema,
+				"include_callees": map[string]any{"type": "string", "enum": []string{"none", "signatures", "auto", "source"}, "description": "single reads only, default source; auto limits helper bodies to 25%"},
+				"budget":          mcpBudgetSchema,
 			},
 			"required": []string{"symbol"},
 		},
@@ -598,7 +613,9 @@ const mcpGrepBudget = 8_000
 const mcpGrepSourceBudget = 10_000
 
 type mcpResult struct {
-	text string
+	incomplete bool
+	missing    bool
+	text       string
 	// isError marks a malformed request or a fault. An expected miss — no
 	// graph yet, a name the graph does not hold, a budget too small — is an
 	// answer that says what to try next: after one or two error results an
@@ -646,33 +663,63 @@ func mcpCallWithCache(ctx context.Context, root, contextDir, dirOverride, reques
 	cache.tuneMemoryLimit()
 	var askOpts callersOptions
 	var readSymbols []string
-	if name == "graft_find_code" || name == "graft_read_symbol" {
-		// Checked before graph access, so a malformed call fails fast.
-		if name == "graft_find_code" && mcpString(args["query"]) == "" {
-			return mcpResult{text: "graft_find_code requires a query", isError: true}
-		}
-		if name == "graft_read_symbol" && strings.TrimSpace(mcpString(args["symbol"])) == "" {
-			return mcpResult{text: "graft_read_symbol requires a symbol", isError: true}
-		}
-		if value, exists := args["also"]; exists && name == "graft_read_symbol" {
-			also, ok := value.([]any)
-			if !ok {
-				return mcpResult{text: "also must be an array of symbol names", isError: true}
-			}
-			if len(also) > 0 {
-				readSymbols = []string{mcpString(args["symbol"])}
-			}
-			for _, item := range also {
-				selector, ok := item.(string)
-				if !ok {
-					return mcpResult{text: "also must be an array of symbol names", isError: true}
-				}
-				readSymbols = append(readSymbols, selector)
-			}
-		}
+	if name == "graft_find_code" || name == "graft_read_symbol" || name == "graft_file_api" || name == "graft_trace_calls" {
 		var err error
-		if askOpts, err = mcpAskOptions(args); err != nil {
-			return mcpResult{text: err.Error(), isError: true}
+		askOpts, err = mcpAskOptions(args)
+		if err != nil {
+			return mcpResult{isError: true, text: err.Error()}
+		}
+		askOpts.root = root
+		if name == "graft_find_code" {
+			if mcpString(args["query"]) == "" {
+				return mcpResult{text: "graft_find_code requires a query", isError: true}
+			}
+		} else {
+			key := "symbol"
+			if name == "graft_file_api" || (name == "graft_trace_calls" && mcpString(args["symbol"]) == "") {
+				key = "file"
+			}
+			primary, ok := args[key].(string)
+			if !ok || strings.TrimSpace(primary) == "" {
+				if name == "graft_trace_calls" {
+					key = "symbol"
+				}
+				return mcpResult{text: name + " requires a " + key, isError: true}
+			}
+			if value, exists := args["also"]; exists {
+				also, ok := value.([]any)
+				if !ok {
+					return mcpResult{text: "also must be an array of symbol names or file paths", isError: true}
+				}
+				if len(also) > 7 {
+					return mcpResult{text: "request between 1 and 8 selectors", isError: true}
+				}
+				if len(also) > 0 {
+					readSymbols = []string{primary}
+				}
+				for _, v := range also {
+					selector, ok := v.(string)
+					if !ok || strings.TrimSpace(selector) == "" {
+						return mcpResult{text: "also must be an array of symbol names or file paths without empty strings", isError: true}
+					}
+					readSymbols = append(readSymbols, selector)
+				}
+			}
+			if value, exists := args["include_callees"]; exists {
+				mode, _ := value.(string)
+				if name != "graft_read_symbol" || len(readSymbols) > 0 || !slices.Contains([]string{"none", "signatures", "auto", "source"}, mode) {
+					return mcpResult{text: "include_callees requires a single read and none, signatures, auto or source", isError: true}
+				}
+				askOpts.calleeMode = mode
+			}
+			if name == "graft_file_api" {
+				if view, ok := args["view"]; ok && view != "compact" && view != "full" {
+					return mcpResult{text: "view must be compact or full", isError: true}
+				}
+			}
+			if name == "graft_trace_calls" && len(readSymbols) > 0 && (args["to"] != nil || args["cursor"] != nil) {
+				return mcpResult{text: "also cannot be combined with to or cursor", isError: true}
+			}
 		}
 	}
 	if ctx.Err() != nil {
@@ -700,9 +747,8 @@ func mcpCallWithCache(ctx context.Context, root, contextDir, dirOverride, reques
 			refresh = graph.EnsureFreshGraph(root, options)
 		}
 		if note := graph.RefreshNote(refresh); note != "" {
-			if name == "graft_find_code" || name == "graft_read_symbol" {
-				askOpts.queryNote = note
-			} else {
+			askOpts.queryNote = note
+			if name != "graft_find_code" && name != "graft_read_symbol" {
 				defer func() {
 					if !result.thrown {
 						result.text = note + "\n" + result.text
@@ -718,11 +764,21 @@ func mcpCallWithCache(ctx context.Context, root, contextDir, dirOverride, reques
 		return mcpResult{text: "no graph found — run `graft build` first"}
 	}
 
+	if name == "graft_file_api" || name == "graft_trace_calls" {
+		if len(readSymbols) == 0 {
+			key := mcpString(args["symbol"])
+			if name == "graft_file_api" || key == "" {
+				key = mcpString(args["file"])
+			}
+			readSymbols = []string{key}
+		}
+		return mcpStructure(ctx, contextDir, name, args, askOpts, readSymbols, cache)
+	}
 	switch name {
 	case "graft_read_symbol":
 		var stdout, stderr bytes.Buffer
 		status := runRead(callersOptions{
-			command: "read", query: mcpString(args["symbol"]), symbols: readSymbols, root: root, rootSet: true,
+			command: "read", query: mcpString(args["symbol"]), symbols: readSymbols, calleeMode: askOpts.calleeMode, references: askOpts.references, seen: askOpts.seen, root: root, rootSet: true,
 			contextDir: dirOverride, budget: askOpts.budget, queryNote: askOpts.queryNote,
 			queryCache: cache, mcp: true, noRefresh: true,
 		}, &stdout, &stderr)
@@ -745,42 +801,6 @@ func mcpCallWithCache(ctx context.Context, root, contextDir, dirOverride, reques
 			limit:     strconv.Itoa(limit), source: true, full: args["full"] == true, in: in, noRefresh: true,
 			queryCache: cache, mcp: true,
 		})
-	case "graft_file_api":
-		file := mcpString(args["file"])
-		if file == "" {
-			return mcpResult{text: "graft_file_api requires a file", isError: true}
-		}
-		// Skeleton never federates: at a workspace root it reports the missing
-		// graph through its own note, as the TypeScript tool does.
-		result := graph.SkeletonResult{File: file, Entries: make([]graph.SkeletonEntry, 0), Note: "no wiring graph — run `graft build` first"}
-		loaded, err := cache.loadGraph(contextDir)
-		if err == nil {
-			result = graph.Skeleton(*loaded, file)
-		}
-		text := fitSkeletonText(result, mcpResultCeiling)
-		if result.Saved != nil {
-			recordQuerySavings(contextDir, len(text), result.Saved.BaselineChars)
-		}
-		// A graph that is there but does not load is a fault, not a miss.
-		return mcpResult{text: text, isError: err != nil && !errors.Is(err, os.ErrNotExist)}
-	case "graft_trace_calls":
-		symbol := mcpString(args["symbol"])
-		if symbol == "" {
-			symbol = mcpString(args["file"])
-		}
-		if symbol == "" {
-			return mcpResult{text: "graft_trace_calls requires a symbol", isError: true}
-		}
-		_, workspace := graph.ReadWorkspaceChildren(contextDir)
-		switch to := mcpString(args["to"]); {
-		case to != "" && workspace:
-			return mcpResult{text: "graft_trace_calls with to: walks one repository's graph — start the server inside the repository that holds both symbols", isError: true}
-		case to != "":
-			return mcpTracePath(contextDir, symbol, to, args, cache)
-		case workspace:
-			return mcpWorkspaceTraceCalls(root, contextDir, symbol, args, cache)
-		}
-		return mcpTraceCalls(root, contextDir, symbol, args, cache)
 	case "graft_find_all":
 		return mcpFindAll(root, contextDir, dirOverride, args, cache)
 	case "graft_repo_map":
@@ -914,21 +934,17 @@ func mcpRunCommand(command func(callersOptions, io.Writer, io.Writer) int, opts 
 	return mcpResult{text: stdout.String(), isError: false}
 }
 
-func mcpTraceCalls(root, contextDir, symbol string, args map[string]any, cache *queryCache) mcpResult {
-	loaded, err := cache.loadGraph(contextDir)
-	if err != nil {
-		return mcpResult{text: "no graph found — run `graft build` first", isError: true}
-	}
+func traceSnapshot(symbol string, args map[string]any, loaded *graph.GraphV1, work *traceWork) mcpResult {
 	direction := graph.DirectionIn
 	if mcpString(args["direction"]) == "out" {
 		direction = graph.DirectionOut
 	}
 	matches, err := graph.ResolveSymbol(*loaded, symbol, graph.ResolveSymbolOptions{In: mcpString(args["in"])})
 	if err != nil {
-		return mcpResult{text: err.Error()}
+		return mcpResult{missing: true, text: err.Error()}
 	}
 	if len(matches) == 0 {
-		return mcpResult{text: "no symbol \"" + symbol + "\" in the graph — check spelling or run `graft build`" + similarSymbols(symbol, *loaded)}
+		return mcpResult{missing: true, text: "no symbol \"" + symbol + "\" in the graph — check spelling or run `graft build`" + similarSymbols(symbol, *loaded)}
 	}
 	// Production first, definitions and edges alike, and only as many edges
 	// as mcpGrepBudget holds: a type most of the code takes has hundreds of
@@ -943,6 +959,10 @@ func mcpTraceCalls(root, contextDir, symbol string, args map[string]any, cache *
 	depth := mcpDepthValue(args["depth"])
 	results := make([]callersResult, len(matches))
 	for index, match := range matches {
+		if !work.take() {
+			results = results[:index]
+			break
+		}
 		results[index] = callersResult{symbol: match, hits: graph.EdgeWalk(*loaded, match, direction, depth)}
 	}
 
@@ -990,22 +1010,11 @@ func mcpTraceCalls(root, contextDir, symbol string, args map[string]any, cache *
 		}
 		text += fmt.Sprintf("\n\nand %d more: %s — graft_find_all on the name lists every use", total, strings.Join(parts, ", "))
 	}
-	if saved := callersSavings(*loaded, results); saved != nil {
-		recordQuerySavings(contextDir, len(text), saved.BaselineChars)
+	if work.exhausted {
+		text = traceLimitNote + "\n" + text
 	}
-	return mcpResult{text: text, isError: false}
-}
-
-func mcpWorkspaceTraceCalls(root, contextDir, symbol string, args map[string]any, cache *queryCache) mcpResult {
-	direction := graph.DirectionIn
-	if mcpString(args["direction"]) == "out" {
-		direction = graph.DirectionOut
-	}
-	text, _, err := federateCallers(root, contextDir, symbol, direction, mcpDepthValue(args["depth"]), mcpString(args["in"]), cache)
-	if err != nil {
-		return mcpResult{text: err.Error(), isError: true, thrown: true}
-	}
-	return mcpResult{text: text}
+	work.cover("", results)
+	return mcpResult{text: text, incomplete: work.exhausted || len(dropped) > 0}
 }
 
 func mcpWorkspaceGrep(root, contextDir, pattern string, args map[string]any, cache *queryCache) mcpResult {
@@ -1034,22 +1043,21 @@ func mcpWorkspaceGrep(root, contextDir, pattern string, args map[string]any, cac
 	return mcpResult{text: text, isError: false}
 }
 
-// mcpDepthValue reads depth as the CLI reads --depth, so 3, "3" and "max"
-// mean the same in both; a value the CLI rejects walks direct edges only.
-// mcpTracePath answers graft_trace_calls with to: the shortest chain from
-// symbol to to, as graft path prints it.
-func mcpTracePath(contextDir, symbol, to string, args map[string]any, cache *queryCache) mcpResult {
-	loaded, err := cache.loadGraph(contextDir)
-	if err != nil {
-		return mcpResult{text: "no graph found — run `graft build` first", isError: true}
-	}
+func tracePathSnapshot(loaded *graph.GraphV1, symbol, to string, args map[string]any, paths map[string]struct{}) mcpResult {
 	depth := pathDefaultDepth
 	if raw, ok := args["depth"]; ok {
 		depth = mcpDepthValue(raw)
 	}
 	result, err := findPath(*loaded, symbol, to, mcpString(args["in"]), depth)
 	if err != nil {
-		return mcpResult{text: err.Error()}
+		return mcpResult{missing: true, text: err.Error()}
+	}
+	for _, step := range result.steps {
+		for _, id := range []string{step.From, step.To} {
+			if n, ok := result.node(id); ok {
+				paths[n.Path] = struct{}{}
+			}
+		}
 	}
 	return mcpResult{text: result.text()}
 }

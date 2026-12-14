@@ -368,3 +368,21 @@ func TestMCPReadSharedCache(t *testing.T) {
 		t.Errorf("cache.loadGraph(%q) after source edit = (%p, %v), want a graph other than the original %p", dir, refreshed, err, wiring)
 	}
 }
+
+func TestReadResultJSONMetadata(t *testing.T) {
+	result := readResult{Callees: []readResult{
+		{Ref: "abc", Unchanged: true},
+		{Signature: "func Helper()"},
+	}}
+	data := renderReadResult(result, true)
+	var got struct {
+		Callees []map[string]any `json:"callees"`
+	}
+	if err := json.Unmarshal([]byte(data), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Callees) != 2 || got.Callees[0]["ref"] != "abc" || got.Callees[0]["unchanged"] != true ||
+		got.Callees[1]["signature"] != "func Helper()" {
+		t.Errorf("missing callee metadata in %s", data)
+	}
+}

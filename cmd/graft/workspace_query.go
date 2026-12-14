@@ -69,9 +69,24 @@ func federateGrep(root, contextDir, pattern string, ignoreCase, fixed bool, in s
 // renders one ## <child>/ block per child, as the TypeScript federateCallers does.
 func federateCallers(root, contextDir, symbol string, direction graph.Direction, depth int, in string, cache *queryCache) (string, bool, error) {
 	workspace := graph.LoadWorkspaceGraphs(root, contextDir, cache.loadGraph)
-	blocks := make([]string, 0, len(workspace.Loaded))
+	return traceWorkspaceSnapshot(workspace, symbol, direction, depth, in, nil)
+}
+
+func traceWorkspaceSnapshot(workspace graph.WorkspaceGraphs, symbol string, direction graph.Direction, depth int, in string, work *traceWork) (string, bool, error) {
+	// A workspace prefix selects one child. Keep unqualified path filters
+	// relative to each child, as in earlier callers queries.
+	scope, path, qualified := strings.Cut(strings.TrimLeft(in, "/"), "/")
+	children := workspace.Loaded
+	for i, child := range children {
+		if qualified && scope == child.Name {
+			children = children[i : i+1]
+			in = path
+			break
+		}
+	}
+	blocks := make([]string, 0, len(children))
 	found := false
-	for _, child := range workspace.Loaded {
+	for _, child := range children {
 		matches, err := graph.ResolveSymbol(child.Graph, symbol, graph.ResolveSymbolOptions{In: in})
 		if err != nil {
 			return "", false, err
@@ -83,6 +98,12 @@ func federateCallers(root, contextDir, symbol string, direction graph.Direction,
 		results := make([]callersResult, len(matches))
 		lines := []string{"## " + child.Name + "/"}
 		for index, match := range matches {
+			if !work.take() {
+				if index > 0 {
+					blocks = append(blocks, strings.Join(lines, "\n"))
+				}
+				return traceLimitNote + "\n" + strings.Join(blocks, "\n\n"), true, nil
+			}
 			results[index] = callersResult{symbol: match, hits: graph.EdgeWalk(child.Graph, match, direction, depth)}
 			lines = append(lines, fmt.Sprintf("%s · %s · %s:%s", match.Name, match.Kind, match.Path, match.Span))
 			if bound := boundLine(child.Graph, match, direction); bound != "" {
@@ -96,11 +117,14 @@ func federateCallers(root, contextDir, symbol string, direction graph.Direction,
 				lines = append(lines, edgeHitLine(hit, direction, depth))
 			}
 		}
+		if work != nil {
+			work.cover(child.Name, results)
+		}
 		blocks = append(blocks, strings.Join(lines, "\n"))
 	}
 	coverage := mcpWorkspaceCoverage(workspace)
 	if !found {
-		text := fmt.Sprintf("no symbol \"%s\" in any of the %d workspace repo(s) — check spelling or run graft build", symbol, len(workspace.Loaded))
+		text := fmt.Sprintf("no symbol \"%s\" in any of the %d workspace repo(s) — check spelling or run graft build", symbol, len(children))
 		if coverage != "" {
 			text += "\n" + coverage
 		}

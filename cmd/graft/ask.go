@@ -21,6 +21,7 @@ import (
 var askPointerPattern = regexp.MustCompile(`^(.*):L(\d+)-L(\d+)$`)
 
 func runAsk(opts callersOptions, stdout, stderr io.Writer) int {
+	opts.questionWindows = opts.mcp && opts.intent != "edit"
 	budget, err := validateAskOptions(opts)
 	if err != nil {
 		writeDiagnostic(stderr, "%v\n", err)
@@ -73,14 +74,15 @@ func runAsk(opts callersOptions, stdout, stderr io.Writer) int {
 	if opts.source {
 		setAskSourceHashes(*loaded, result.Hits)
 		setAskMethods(*loaded, result.Hits)
-		setAskSelectors(*loaded, result.Hits)
-		inlineAskHits(root, askCruxByPointer(*loaded), result.Hits, opts.full, opts.query)
+		setAskSelectors(*loaded, result.Hits, nil)
+		sources := make(askSources)
+		sources.inline(root, askCruxByPointer(*loaded), result.Hits, opts.full, opts.query, opts.questionWindows)
 		nodes := askHitNodes(*loaded, result.Hits)
 		var chain []string
 		result.Flow, chain = callFlow(*loaded, nodes)
 		// Edit intent already chooses its own context around the strongest hit.
 		if !opts.full && opts.intent != "edit" {
-			fillAskBudget(root, *loaded, &result, nodes, chain, budget, opts)
+			fillAskBudget(root, *loaded, &result, nodes, chain, budget, opts, sources)
 		}
 		result.Saved = askSavings(*loaded, result.Hits)
 	}
@@ -149,8 +151,12 @@ func askWorkspaceChild(root, child, onlyChild, childIn string, opts callersOptio
 		// Each child inlines its own spans, crux included, before fusion.
 		childRoot := filepath.Join(root, child)
 		cruxByPointer := askCruxByPointer(*loaded)
-		inlineAskHits(childRoot, cruxByPointer, childResult.Hits, opts.full, opts.query)
-		inlineAskRanking(childRoot, cruxByPointer, childResult.Ranking, opts.full, opts.query)
+		sources := make(askSources)
+		sources.inline(childRoot, cruxByPointer, childResult.Hits, opts.full, opts.query, opts.questionWindows)
+		if opts.mcp {
+			setAskSelectors(*loaded, childResult.Hits, childResult.Ranking)
+		}
+		sources.inlineRanking(childRoot, cruxByPointer, childResult.Ranking, opts)
 	}
 	ranking := childResult.Ranking
 	groups := make([]workspaceGroup, 0)
@@ -435,6 +441,13 @@ func askOptionalCoverage(value *float64) float64 {
 // pointer gains the child prefix, and a scope the child hit lacked is appended
 // after its other keys.
 func qualifyWorkspaceHit(child string, hit graph.AskHit, score float64, scope string) graph.AskHit {
+	if path, _, _, ok := parseAskPointer(hit.Pointer); ok && hit.Selector != "" {
+		selector := hit.Selector
+		if !strings.Contains(selector, "::") {
+			selector = path + "::" + selector
+		}
+		hit.Selector = child + "/" + selector
+	}
 	hit.Pointer = prefixAskPointer(child, hit.Pointer)
 	if hit.Scope == nil {
 		hit.ScopeAfterCode = true
@@ -566,7 +579,7 @@ func formatAskText(result graph.AskResult, mcp bool) string {
 	if result.Mode == "structural" {
 		for _, hit := range result.Hits {
 			line := fmt.Sprintf("- %s  %s  (%s)", hit.Title, hit.Pointer, hit.Relation)
-			if hit.Snippet != "" {
+			if hit.Snippet != "" && !hit.Unchanged {
 				line += " — " + hit.Snippet
 			}
 			lines = append(lines, line)
@@ -575,6 +588,7 @@ func formatAskText(result graph.AskResult, mcp bool) string {
 			}
 			if hit.Unchanged {
 				lines = append(lines, "   unchanged; source already supplied")
+				continue
 			}
 			if hit.Code != "" {
 				lines = append(lines, "", "```", askExcerptText(hit.Code, mcp, hit.Selector), "```", "")
@@ -602,6 +616,7 @@ func formatAskText(result graph.AskResult, mcp bool) string {
 			}
 			if hit.Unchanged {
 				lines = append(lines, "   unchanged; source already supplied")
+				continue
 			}
 			if hit.Snippet != "" && !askExcerptStartsWith(hit.Code, hit.Snippet) {
 				lines = append(lines, "   "+hit.Snippet)
@@ -793,31 +808,37 @@ func askCruxByPointer(wiring graph.GraphV1) map[string]string {
 	return cruxByPointer
 }
 
-// inlineAskRanking inlines source into a child's internal ranking queues too,
+// inlineRanking inlines source into a child's internal ranking queues too,
 // as the TypeScript ask does before a workspace parent fuses them.
-func inlineAskRanking(root string, cruxByPointer map[string]string, ranking *graph.AskRankingMetadata, full bool, query ...string) {
+func (sources askSources) inlineRanking(root string, cruxByPointer map[string]string, ranking *graph.AskRankingMetadata, opts callersOptions) {
 	if ranking == nil {
 		return
 	}
 	for index := range ranking.Groups {
-		inlineAskHits(root, cruxByPointer, ranking.Groups[index].Hits, full, query...)
-		inlineAskHits(root, cruxByPointer, ranking.Groups[index].BaselineHits, full, query...)
+		sources.inline(root, cruxByPointer, ranking.Groups[index].Hits, opts.full, opts.query, opts.questionWindows)
+		sources.inline(root, cruxByPointer, ranking.Groups[index].BaselineHits, opts.full, opts.query, opts.questionWindows)
 	}
 	for index := range ranking.Baseline {
 		hits := []graph.AskHit{ranking.Baseline[index].Hit}
-		inlineAskHits(root, cruxByPointer, hits, full, query...)
+		sources.inline(root, cruxByPointer, hits, opts.full, opts.query, opts.questionWindows)
 		ranking.Baseline[index].Hit = hits[0]
 	}
 }
 
+type askSources map[string][]string
+
 func inlineAskHits(root string, cruxByPointer map[string]string, hits []graph.AskHit, full bool, query ...string) {
+	make(askSources).inline(root, cruxByPointer, hits, full, strings.Join(query, " "), false)
+}
+
+func (sources askSources) inline(root string, cruxByPointer map[string]string, hits []graph.AskHit, full bool, query string, rank bool) {
 	for index := range hits {
 		hit := &hits[index]
 		path, from, to, ok := parseAskPointer(hit.Pointer)
 		if !ok {
 			continue
 		}
-		code, hash, exists := sliceAskSpan(filepath.Join(root, filepath.FromSlash(path)), from, to, path, full, query...)
+		code, hash, exists := sources.span(filepath.Join(root, filepath.FromSlash(path)), from, to, path, full, query, rank)
 		if !exists {
 			continue
 		}
@@ -843,12 +864,16 @@ func parseAskPointer(pointer string) (string, int, int, bool) {
 	return match[1], from, to, true
 }
 
-func sliceAskSpan(path string, from, to int, relativePath string, full bool, query ...string) (string, string, bool) {
-	data, readable, err := sourcefiles.Read(path)
-	if err != nil || !readable {
-		return "", "", false
+func (sources askSources) span(path string, from, to int, relativePath string, full bool, query string, rank bool) (string, string, bool) {
+	lines, ok := sources[path]
+	if !ok {
+		data, readable, err := sourcefiles.Read(path)
+		if err != nil || !readable {
+			return "", "", false
+		}
+		lines = strings.Split(data, "\n")
+		sources[path] = lines
 	}
-	lines := strings.Split(data, "\n")
 	end := min(to, len(lines))
 	if from > end {
 		return "", "", false
@@ -857,7 +882,11 @@ func sliceAskSpan(path string, from, to int, relativePath string, full bool, que
 	body := strings.Join(selected, "\n")
 	hash := sourcefiles.Hash(body)
 	if !full {
-		return compactAskSource(selected, from, strings.Join(query, " "), fmt.Sprintf("%s:L%d-L%d", relativePath, from, end)), hash, true
+		window := compactAskSource
+		if rank {
+			window = questionWindow
+		}
+		return window(selected, from, query, fmt.Sprintf("%s:L%d-L%d", relativePath, from, end)), hash, true
 	}
 	return body, hash, true
 }

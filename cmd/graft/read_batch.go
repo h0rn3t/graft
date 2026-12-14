@@ -38,6 +38,10 @@ func writeReadBatch(root string, workspace graph.WorkspaceGraphs, opts callersOp
 		if err != nil {
 			item.Status, item.Error = "error", err.Error()
 		} else {
+			result.useReference(opts)
+			if result.Unchanged {
+				item.Status = "unchanged"
+			}
 			item.Result = &result
 		}
 		items = append(items, item)
@@ -87,10 +91,15 @@ func writeReadBatch(root string, workspace graph.WorkspaceGraphs, opts callersOp
 	}
 	for i := range items {
 		item := &items[i]
-		if item.Status != "omitted" {
+		previous := item.Status
+		switch previous {
+		case "omitted":
+			item.Status, item.Result.Code = "ok", codes[i]
+		case "unchanged":
+			// The client already has this entire span.
+		default:
 			continue
 		}
-		item.Status, item.Result.Code = "ok", codes[i]
 		path, from, to, _ := parseAskPointer(item.Result.Pointer)
 		var covered []int
 		for j := i + 1; j < len(items); j++ {
@@ -106,7 +115,7 @@ func writeReadBatch(root string, workspace graph.WorkspaceGraphs, opts callersOp
 		}
 		// Source and every reference to it must fit together.
 		if savings.Tokens(savings.Length(diagnostics+renderReadBatch(items, opts.jsonOutput, flow))) > budget {
-			item.Status, item.Result.Code = "omitted", ""
+			item.Status, item.Result.Code = previous, ""
 			for _, j := range covered {
 				items[j].Status, items[j].CoveredBy = "omitted", ""
 			}
@@ -125,6 +134,7 @@ func writeReadBatch(root string, workspace graph.WorkspaceGraphs, opts callersOp
 		}
 		omitted := *item.Result
 		whole := omitted
+		whole.Ref = ""
 		whole.Code = codes[i]
 		needed := savings.Tokens(savings.Length(renderReadResult(whole, opts.jsonOutput)))
 		fitted, ok := fitReadResult(workspace.Loaded[match.child].Graph, match.node, whole, needed, opts.mcp, func(candidate readResult) bool {
@@ -158,7 +168,7 @@ func renderReadBatch(items []readBatchItem, asJSON bool, flow string) string {
 	}
 	for _, item := range items {
 		switch item.Status {
-		case "ok", "partial":
+		case "ok", "partial", "unchanged":
 			out.WriteString(renderReadResult(*item.Result, false))
 		case "covered":
 			fmt.Fprintf(&out, "%s · %s — covered by %s\n", item.Selector, item.Result.Pointer, item.CoveredBy)

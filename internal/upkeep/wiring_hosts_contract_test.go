@@ -299,3 +299,68 @@ func TestReconcileWiringMigratesLegacyShimsAtTheCurrentVersion(t *testing.T) {
 		t.Errorf("ReconcileWiring(migrated repo) = (%q, %d rewrites), want no further refresh", note, rewrites)
 	}
 }
+
+// TestRewriteWiringOpencodePlugin covers how upkeep treats the opencode
+// plugin: a stale managed copy is upgraded and then left unchanged, hooks
+// disabled write none, MCP disabled leaves an external registration alone,
+// and uninstall removes the managed copy.
+func TestRewriteWiringOpencodePlugin(t *testing.T) {
+	tests := []struct {
+		name       string
+		options    WiringOptions
+		wantPlugin bool
+	}{
+		{name: "hooks without MCP", options: WiringOptions{Hooks: true}, wantPlugin: true},
+		{name: "MCP without hooks", options: WiringOptions{MCP: true}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo, home := t.TempDir(), t.TempDir()
+			if err := os.MkdirAll(filepath.Join(home, ".config", "opencode"), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			plugin := filepath.Join(repo, ".opencode", "plugins", "graft.ts")
+			config := filepath.Join(repo, "opencode.json")
+			external := `{"theme":"dark","mcp":{"graft":{"type":"local","command":["/custom/graft","mcp"]}}}`
+			if err := os.WriteFile(config, []byte(external), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if tt.wantPlugin {
+				marker, _, _ := strings.Cut(hosts.OpencodePlugin(), "\n")
+				if err := os.MkdirAll(filepath.Dir(plugin), 0o750); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(plugin, []byte(marker+"\nexport default {}\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			env := hosts.Env{Home: home, Binary: "/pkg/graft", Launch: hosts.ServerEntry()}
+			for range 2 {
+				if err := RewriteWiring(t.Context(), repo, []string{"agents"}, tt.options, env); err != nil {
+					t.Fatalf("RewriteWiring(agents, %+v) error = %v", tt.options, err)
+				}
+				got, err := os.ReadFile(plugin)
+				if tt.wantPlugin && string(got) != hosts.OpencodePlugin() {
+					t.Errorf("RewriteWiring(agents, %+v) plugin = %.80q, %v, want the current template", tt.options, got, err)
+				}
+				if !tt.wantPlugin && err == nil {
+					t.Errorf("RewriteWiring(agents, %+v) wrote the plugin, want none with hooks disabled", tt.options)
+				}
+			}
+			gotConfig, err := os.ReadFile(config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !tt.options.MCP && string(gotConfig) != external {
+				t.Errorf("RewriteWiring(agents, %+v) opencode.json = %s, want the external registration unchanged", tt.options, gotConfig)
+			}
+			if tt.options.MCP && (strings.Contains(string(gotConfig), "/custom/graft") || !strings.Contains(string(gotConfig), `"theme"`)) {
+				t.Errorf("RewriteWiring(agents, %+v) opencode.json = %s, want graft's entry and other keys kept", tt.options, gotConfig)
+			}
+			hosts.Retract(repo, env, hosts.RetractOptions{Apply: true})
+			if _, err := os.Stat(plugin); err == nil {
+				t.Errorf("plugin after uninstall still exists, want removed")
+			}
+		})
+	}
+}

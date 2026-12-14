@@ -317,7 +317,7 @@ func TestFillAskBudgetChainContract(t *testing.T) {
 	nodes := askHitNodes(*wiring, hits)
 	flow, chain := callFlow(*wiring, nodes)
 	result := graph.AskResult{Mode: "lexical", Hits: hits, Flow: flow}
-	fillAskBudget(root, *wiring, &result, nodes, chain, 1000, callersOptions{mcp: true})
+	fillAskBudget(root, *wiring, &result, nodes, chain, 1000, callersOptions{mcp: true}, make(askSources))
 	// Both bodies exceed a fifth of the budget; only the one on the chain is completed.
 	if code := result.Hits[2].Code; !strings.Contains(code, "Mid end") {
 		t.Errorf("fillAskBudget(chain Top → Mid → End) Mid code = %q, want its complete body", code)

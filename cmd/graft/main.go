@@ -39,9 +39,11 @@ type callersOptions struct {
 	intent             string
 	seen               []string
 	references         bool
+	calleeMode         string
 	queryNote          string
 	budgetOverhead     string
 	queryCache         *queryCache
+	questionWindows    bool
 	mcp                bool // answer is served over MCP: hints name MCP tools and options
 	direction          string
 	depth              string

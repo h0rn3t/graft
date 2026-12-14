@@ -59,18 +59,18 @@ func TestAskBudgetAndSeen(t *testing.T) {
 
 func TestAskSeenReferences(t *testing.T) {
 	result := graph.AskResult{Hits: []graph.AskHit{{Pointer: "a.go:L1-L2", Code: "body", SourceHash: "revision-1"}}}
-	applyAskSeen(&result, nil)
+	applyScopedSeen(&result, nil, "")
 	ref := result.Hits[0].ContentRef
 	if ref == "" {
 		t.Fatal("applyAskSeen() returned no content reference")
 	}
-	applyAskSeen(&result, []string{ref})
+	applyScopedSeen(&result, []string{ref}, "")
 	if result.Hits[0].Code != "" || !result.Hits[0].Unchanged {
 		t.Errorf("applyAskSeen(seen) = %+v, want unchanged pointer without repeated code", result.Hits[0])
 	}
 	result.Hits[0].Code = "body"
 	result.Hits[0].SourceHash = "revision-2"
-	applyAskSeen(&result, []string{ref})
+	applyScopedSeen(&result, []string{ref}, "")
 	if result.Hits[0].Code == "" || result.Hits[0].Unchanged {
 		t.Errorf("applyAskSeen(changed) = %+v, want code again", result.Hits[0])
 	}

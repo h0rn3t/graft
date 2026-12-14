@@ -40,14 +40,14 @@ const askHitShare = 5
 // file whose hits span most of it is shown once, whole, and any other partial
 // hit becomes its complete definition, each only while the answer still fits
 // and, below the top hit and off the flow, only within askHitShare.
-func fillAskBudget(root string, wiring graph.GraphV1, result *graph.AskResult, nodes []graph.NodeV1, chain []string, budget int, opts callersOptions) {
+func fillAskBudget(root string, wiring graph.GraphV1, result *graph.AskResult, nodes []graph.NodeV1, chain []string, budget int, opts callersOptions, sources askSources) {
 	overhead := opts.budgetOverhead + opts.queryNote
 	// Measured as writeAskResult will render it, content references included.
 	fits := func() bool {
 		probe := *result
 		if opts.references {
 			probe.Hits = slices.Clone(result.Hits)
-			applyAskSeen(&probe, opts.seen)
+			applyScopedSeen(&probe, opts.seen, opts.root)
 		}
 		return savings.Tokens(savings.Length(overhead+renderAskBudget(probe, opts.jsonOutput, opts.mcp))) <= budget
 	}
@@ -66,7 +66,7 @@ func fillAskBudget(root string, wiring graph.GraphV1, result *graph.AskResult, n
 			continue
 		}
 		members[path] = append(members[path], index)
-		body, hash, exists := sliceAskSpan(filepath.Join(root, filepath.FromSlash(path)), from, to, path, true)
+		body, hash, exists := sources.span(filepath.Join(root, filepath.FromSlash(path)), from, to, path, true, "", false)
 		if exists && body != hit.Code {
 			partial[index] = askDefinition{path: path, from: from, body: body, hash: hash}
 		}
@@ -94,7 +94,7 @@ func fillAskBudget(root string, wiring graph.GraphV1, result *graph.AskResult, n
 		if !ok || shown[index] {
 			continue
 		}
-		if group := members[def.path]; showWholeAskFile(root, def.path, hits, group, fits) {
+		if group := members[def.path]; !opts.references && (!opts.mcp || index == 0 || onChain(index)) && showWholeAskFile(root, def.path, hits, group, fits) {
 			for _, member := range group {
 				shown[member] = true
 			}
