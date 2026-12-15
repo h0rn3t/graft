@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1 - 2026-12-15
+
+### Fixed
+
+- **Hooks see through the `rtk` launcher.** A command run as `rtk graft read Foo` or `rtk proxy graft ask Foo` counted as an ordinary shell call in session metrics, `rtk rg Foo .` or `rtk proxy grep -rn Foo .` got no search nudge, and micro-skills recorded `rtk go test ./...` apart from `go test ./...`. The hooks now look at the command after `rtk`, its global flags and a running subcommand (`proxy`, `run`, `bypass`, `test`, `err`, `summary`). RTK's own subcommands such as `rtk gain` or `rtk read` are still taken as `rtk`, and `rtk` inside an argument (`echo 'rtk graft read Foo'`) is not a launcher.
+
 ## 0.8.0 - 2026-12-14
 
 ### Added
