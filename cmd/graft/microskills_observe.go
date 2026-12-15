@@ -6,6 +6,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -144,6 +145,36 @@ func parseShellCommand(command string) shellCommand {
 	return parsed
 }
 
+// rtkPrefixLen counts the launcher words only when a command follows them.
+// Callers keep the original words for display and inspect the wrapped tool.
+func rtkPrefixLen(words []string) int {
+	if len(words) < 2 || filepath.Base(words[0]) != "rtk" {
+		return 0
+	}
+	n := 1
+	// rtk takes its global flags only before the subcommand.
+	for n < len(words) && slices.Contains([]string{"-v", "-vv", "-vvv", "--verbose", "--skip-env"}, words[n]) {
+		n++
+	}
+	if n == len(words) {
+		return 0
+	}
+	switch words[n] {
+	case "proxy", "run", "bypass", "test", "err", "summary":
+		// These run the command that follows them.
+		n++
+	case "gain", "init", "discover", "config", "rewrite", "help", "hook", "hook-audit",
+		"read", "smart", "json", "deps", "log", "pipeline", "methods", "plugins", "tasks", "cc-economics",
+		"env", "session", "telemetry", "llm-proxy", "learn", "recall", "pipe", "trust", "untrust", "verify":
+		// RTK handles these itself. Their operands are not executable names.
+		return 0
+	}
+	if n == len(words) || words[n] == "" || strings.HasPrefix(words[n], "-") {
+		return 0
+	}
+	return n
+}
+
 // shellTool skips the words that only start the tool a command runs — a
 // launcher, an environment manager's run, an interpreter's -m — so that
 // `pytest`, `python3 -m pytest` and `uv run pytest` share an intent and a
@@ -151,7 +182,7 @@ func parseShellCommand(command string) shellCommand {
 func shellTool(words []string) (lead, tool []string) {
 	for len(words) > 1 {
 		program := path.Base(filepath.ToSlash(words[0]))
-		n := 0
+		n := rtkPrefixLen(words)
 		switch {
 		case shellLaunchers[program]:
 			n = 1

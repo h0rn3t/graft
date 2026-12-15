@@ -66,7 +66,25 @@ func isMCPToolName(name string) bool {
 
 func commandInvokesGraft(command string) bool {
 	command = strings.TrimSpace(command)
-	return hookDistCommandPattern.MatchString(command) || hookGraftCommandPattern.MatchString(command)
+	if hookDistCommandPattern.MatchString(command) || hookGraftCommandPattern.MatchString(command) {
+		return true
+	}
+	if !strings.Contains(command, "rtk") {
+		return false
+	}
+	for _, segment := range shellSegments(command) {
+		words := shellWords(segment)
+		for len(words) > 0 && shellAssignmentPattern.MatchString(words[0]) {
+			words = words[1:]
+		}
+		if n := rtkPrefixLen(words); n > 0 {
+			switch filepath.Base(words[n]) {
+			case "graft", "graft-dev":
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func classifyHookToolUse(name, command string) string {

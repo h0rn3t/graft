@@ -396,6 +396,31 @@ func TestHookInjectedTokensAreCharged(t *testing.T) {
 	}
 }
 
+func TestRTKSearch(t *testing.T) {
+	root := t.TempDir()
+	for _, tt := range []struct {
+		command string
+		want    bool
+	}{
+		{"rtk rg Foo .", true},
+		{"rtk grep -rn Foo .", true},
+		{"rtk proxy rg Foo .", true},
+		{"LANG=C /usr/bin/rtk proxy git grep Foo", true},
+		{"rtk proxy grep Foo .", false},
+		{"rtk grep Foo .", false},
+		{"rtk bypass rg Foo .", true},
+		{"rtk -v rg Foo .", true},
+		{"rtk graft grep Foo", false},
+		{"echo Foo | rtk rg Foo", false},
+		{"rtk proxy", false},
+	} {
+		got, ok := hookRawSearch(root, root, "Bash", map[string]any{"command": tt.command})
+		if ok != tt.want || ok && got.Pattern != "Foo" {
+			t.Errorf("hookRawSearch(%q) = %+v, %t, want search %t for Foo", tt.command, got, ok, tt.want)
+		}
+	}
+}
+
 func TestHookSearchNudgesAreCharged(t *testing.T) {
 	root := indexedHookRepo(t)
 	note := runToolSavingsHook(t, root, "claude", "Bash", map[string]any{"command": `grep -rn "fooBar" .`})

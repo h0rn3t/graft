@@ -159,9 +159,10 @@ func parseHookSearchCommand(root, cwd, command string) (hookSearch, bool) {
 }
 
 func parseHookSearchWords(root, dir string, words []string) (hookSearch, bool) {
-	for len(words) > 0 && strings.Contains(words[0], "=") && !strings.HasPrefix(words[0], "-") {
+	for len(words) > 0 && shellAssignmentPattern.MatchString(words[0]) {
 		words = words[1:]
 	}
+	words = words[rtkPrefixLen(words):]
 	if len(words) == 0 {
 		return hookSearch{}, false
 	}
