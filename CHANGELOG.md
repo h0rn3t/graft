@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.2 - 2026-12-21
+
+### Added
+
+- Graft now indexes SQL Server scripts in `.tsql` and `.sql` files. Static `EXEC` and `EXECUTE` calls appear in `graft callers`. Direct table targets of `INSERT`, `UPDATE`, `DELETE` and `MERGE` become references.
+
+### Fixed
+
+- SQL Server definitions after `GO` and `SET` options are retained. Graft recognizes `CREATE OR ALTER`, `PROC` and bracketed names such as `[2026Sales]`. Procedures, functions and triggers keep their full batch bodies and dependencies across semicolons.
+- Existing graphs rebuild once to pick up the new extractor.
+
 ## 0.8.1 - 2026-12-15
 
 ### Fixed
