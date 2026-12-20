@@ -254,6 +254,7 @@ Graft's native extractor is deterministic and local. It supports:
 - **Java**: `.java`
 - **Rust**: `.rs`
 - **PostgreSQL**: `.sql`
+- **SQL Server (T-SQL)**: `.sql`, `.tsql`
 - **C**: `.c`, `.h`
 - **C++**: `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`
 
@@ -271,6 +272,13 @@ Graft's native extractor is deterministic and local. It supports:
   becomes a `type` node and `FUNCTION|PROCEDURE` a `function` node; `FROM`, `JOIN`
   and `REFERENCES` become `references` edges, inside `$$` bodies too. psql
   meta-commands, `:vars`, Jinja `{{ }}` and `@extschema@` are tolerated.
+- **SQL Server** — put `GO` on its own line between batches. Graft keeps procedure,
+  function and trigger bodies together through the end of the batch. It recognizes
+  `PROC`, `CREATE OR ALTER`, bracketed names, static `EXEC[UTE]` calls and direct
+  table targets of `INSERT`, `UPDATE`, `DELETE` and `MERGE`. Dynamic SQL and
+  runtime name resolution are outside the scope of static extraction. Use the
+  indexed lowercase spelling for exact reads, e.g. `graft read dbo.report` for
+  `[dbo].[Report]`.
 
 ---
 

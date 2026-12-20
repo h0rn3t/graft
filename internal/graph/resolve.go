@@ -29,7 +29,7 @@ var (
 )
 
 func familyOf(file string) string {
-	if strings.EqualFold(path.Ext(file), ".sql") {
+	if isSQLFile(file) {
 		return "sql"
 	}
 	lang := ""
@@ -90,12 +90,12 @@ type resolveIndex struct {
 	goEmbeds  map[string][]rawEdge
 	goFields  map[string]rawEdge
 	goResults map[string]rawEdge
-	// sqlTypesBySegment holds the SQL type definitions with a dotted name,
+	// sqlBySegment holds SQL definitions with a dotted name,
 	// keyed by its last segment: `users` finds `app.users`.
-	sqlTypesBySegment map[string][]NodeV1
-	family            map[string]string
-	unresolved        UnresolvedCalls
-	unresolvedNames   map[string]UnresolvedName
+	sqlBySegment    map[string][]NodeV1
+	family          map[string]string
+	unresolved      UnresolvedCalls
+	unresolvedNames map[string]UnresolvedName
 }
 
 // resolveEdges turns raw edge intents into GraphV1 edges (resolve.ts
@@ -107,7 +107,7 @@ func resolveEdges(nodes []NodeV1, rawEdges []rawEdge, goModules []goModule) ([]E
 		perFileName: make(map[string]map[string][]NodeV1), ownerMethod: make(map[string][]NodeV1),
 		goFilesByDir: make(map[string][]string), javaFilesBySuffix: make(map[string][]string),
 		cFilesBySuffix: make(map[string][]string), classParents: make(map[string][]string),
-		goModules: goModules, sqlTypesBySegment: make(map[string][]NodeV1), family: make(map[string]string),
+		goModules: goModules, sqlBySegment: make(map[string][]NodeV1), family: make(map[string]string),
 		goEmbeds: make(map[string][]rawEdge), goFields: make(map[string]rawEdge), goResults: make(map[string]rawEdge),
 		unresolvedNames: make(map[string]UnresolvedName),
 	}
@@ -140,9 +140,9 @@ func resolveEdges(nodes []NodeV1, rawEdges []rawEdge, goModules []goModule) ([]E
 			continue
 		}
 		ix.globalName[node.Name] = append(ix.globalName[node.Name], node)
-		if dot := strings.LastIndexByte(node.Name, '.'); dot >= 0 && node.Kind == "type" && strings.EqualFold(path.Ext(node.Path), ".sql") {
+		if dot := strings.LastIndexByte(node.Name, '.'); dot >= 0 && isSQLFile(node.Path) {
 			segment := node.Name[dot+1:]
-			ix.sqlTypesBySegment[segment] = append(ix.sqlTypesBySegment[segment], node)
+			ix.sqlBySegment[segment] = append(ix.sqlBySegment[segment], node)
 		}
 		if ix.perFileName[node.Path] == nil {
 			ix.perFileName[node.Path] = make(map[string][]NodeV1)
@@ -214,6 +214,8 @@ func resolveEdges(nodes []NodeV1, rawEdges []rawEdge, goModules []goModule) ([]E
 			} else {
 				add(edge, edge.name, edge.relation, "inferred")
 			}
+		case (edge.relation == "references" || edge.relation == "calls") && isSQLFile(edge.file):
+			ix.resolveSQL(edge, add)
 		case edge.relation == "references" && edge.name != "":
 			ix.resolveReference(edge, add)
 		case edge.relation == "writes":
@@ -273,23 +275,6 @@ func (ix *resolveIndex) resolveReference(edge rawEdge, add func(rawEdge, string,
 			add(edge, hit.id, "references", hit.confidence)
 		} else {
 			add(edge, edge.name, "references", "inferred")
-		}
-	case strings.EqualFold(path.Ext(edge.file), ".sql"):
-		candidates := make([]NodeV1, 0)
-		for _, candidate := range ix.globalName[edge.name] {
-			if strings.EqualFold(path.Ext(candidate.Path), ".sql") && candidate.Kind == "type" {
-				candidates = append(candidates, candidate)
-			}
-		}
-		if len(candidates) == 0 && !strings.Contains(edge.name, ".") {
-			candidates = ix.sqlTypesBySegment[edge.name]
-		}
-		if len(candidates) == 1 {
-			confidence := Confidence("inferred")
-			if candidates[0].Path == edge.file {
-				confidence = "extracted"
-			}
-			add(edge, candidates[0].ID, "references", confidence)
 		}
 	case source.Origin == "generic":
 		if hit, ok := ix.resolveName(edge.name, edge.file, []Kind{"class", "interface", "struct", "enum", "type", "module"}); ok && hit.id != edge.source {
@@ -642,4 +627,32 @@ func resolveGoImport(specifier string, modules []goModule, filesByDir map[string
 		return specifier
 	}
 	return slices.Min(files)
+}
+
+func (ix *resolveIndex) resolveSQL(edge rawEdge, add func(rawEdge, string, Relation, Confidence)) {
+	kind := Kind("type")
+	if edge.relation == "calls" {
+		kind = "function"
+	}
+	matches := func(candidates []NodeV1) []NodeV1 {
+		var hits []NodeV1
+		for _, candidate := range candidates {
+			if candidate.Kind == kind && isSQLFile(candidate.Path) {
+				hits = append(hits, candidate)
+			}
+		}
+		return hits
+	}
+	hits := matches(ix.globalName[edge.name])
+	if len(hits) == 0 && !strings.Contains(edge.name, ".") {
+		hits = matches(ix.sqlBySegment[edge.name])
+	}
+	if len(hits) != 1 {
+		return
+	}
+	confidence := Confidence("inferred")
+	if hits[0].Path == edge.file {
+		confidence = "extracted"
+	}
+	add(edge, hits[0].ID, edge.relation, confidence)
 }

@@ -23,13 +23,13 @@ import (
 // ExtractorID names the native extractor in its cache and fingerprint sidecars.
 // Bump it whenever extraction output or a grammar version changes, so a graph
 // built by an older extractor is never trusted as fresh.
-const ExtractorID = "go-v20"
+const ExtractorID = "go-v21"
 
 var goModuleLine = regexp.MustCompile(`(?m)^\s*module\s+(\S+)`)
 
 var selectedSourceExtensions = []string{
 	".c", ".cc", ".cjs", ".cpp", ".cts", ".cxx", ".go", ".h", ".hh", ".hpp",
-	".java", ".js", ".jsx", ".mjs", ".mts", ".py", ".pyi", ".rs", ".sql", ".ts", ".tsx",
+	".java", ".js", ".jsx", ".mjs", ".mts", ".py", ".pyi", ".rs", ".sql", ".ts", ".tsql", ".tsx",
 }
 
 // SourceExtensions lists the selected native non-deep source extensions.
@@ -336,7 +336,7 @@ func buildGraph(root string, opts sourcefiles.Options, prior map[string]cachedFi
 		if label == "" {
 			label, _ = genericLanguageOf(file.Rel)
 		}
-		if strings.EqualFold(path.Ext(file.Rel), ".sql") {
+		if isSQLFile(file.Rel) {
 			label = "sql"
 		}
 		result.Fingerprints[file.Rel] = built.fingerprint
@@ -510,7 +510,7 @@ func nativeSupported(file string) bool {
 	if !slices.Contains(selectedSourceExtensions, strings.ToLower(path.Ext(file))) {
 		return false
 	}
-	if strings.EqualFold(path.Ext(file), ".sql") {
+	if isSQLFile(file) {
 		return true
 	}
 	if generic, ok := genericLanguageOf(file); ok {

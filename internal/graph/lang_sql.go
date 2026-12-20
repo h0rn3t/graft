@@ -48,7 +48,11 @@ func lexSQLMode(source string, backslashEscapes bool) ([]sqlToken, error) {
 	emit := func(start, end int, kind byte) {
 		tokens = append(tokens, sqlToken{text: source[start:end], start: start, end: end, kind: kind, later: slices.Contains(pastFirst, true)})
 	}
-	for i := 0; i < len(source); {
+	i := 0
+	if strings.HasPrefix(source, "\ufeff") {
+		i = len("\ufeff")
+	}
+	for i < len(source) {
 		if source[i] <= ' ' {
 			i++
 			continue
@@ -133,7 +137,7 @@ func lexSQLMode(source string, backslashEscapes bool) ([]sqlToken, error) {
 			continue
 		}
 		start := i
-		if end := sqlBracketEnd(source, i); end > i {
+		if end := sqlBracketEnd(source, i, tokens); end > i {
 			i = end
 			emit(start, i, 'i')
 			continue
@@ -217,11 +221,17 @@ func sqlIdentEnd(source string, at int) int {
 // sqlBracketEnd returns the end of the T-SQL bracketed identifier starting at
 // at ([user], [Order Details], ]] for a literal ]), or at itself when none
 // starts there. A PostgreSQL array type or subscript (int[], tags[1],
-// ARRAY['a']) is not one: it is empty, starts with a digit or a space, or
+// ARRAY['a']) is not one: it is empty, follows an array expression, or
 // holds a quote, comma, or parenthesis.
-func sqlBracketEnd(source string, at int) int {
-	if at+1 >= len(source) || source[at] != '[' || source[at+1] <= ' ' || source[at+1] >= '0' && source[at+1] <= '9' {
+func sqlBracketEnd(source string, at int, tokens []sqlToken) int {
+	if at+1 >= len(source) || source[at] != '[' || source[at+1] <= ' ' {
 		return at
+	}
+	if source[at+1] >= '0' && source[at+1] <= '9' && len(tokens) > 0 {
+		prev := tokens[len(tokens)-1]
+		if prev.text == "]" || prev.text == ")" || prev.kind == 'i' && (prev.end == at || strings.EqualFold(prev.text, "ARRAY")) {
+			return at
+		}
 	}
 	for end := at + 1; end < len(source) && strings.IndexByte("\n'\"[,()", source[end]) < 0; end++ {
 		if source[end] != ']' {
@@ -299,7 +309,13 @@ func extractSQL(rel, source string) (extractResult, error) {
 // a note counting the malformed statements it dropped; newlines holds the byte
 // offset of every line break in source.
 func parseSQL(rel, source string, newlines []int) ([]NodeV1, []rawEdge, string, error) {
-	tokens, err := lexSQL(source)
+	var tokens []sqlToken
+	var err error
+	if strings.EqualFold(path.Ext(rel), ".tsql") {
+		tokens, err = lexSQLMode(source, false)
+	} else {
+		tokens, err = lexSQL(source)
+	}
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -318,135 +334,179 @@ func parseSQL(rel, source string, newlines []int) ([]NodeV1, []rawEdge, string, 
 			firstDropped = reason
 		}
 	}
-	for start := 0; start < len(tokens); {
-		end, depth := start, 0
-		var malformed error
-	scan:
-		for ; end < len(tokens); end++ {
-			if tokens[end].later {
+	for batch := range sqlBatches(source, tokens) {
+		for start := 0; start < len(batch); {
+			module, nameAt := sqlModule(batch[start:])
+			end, malformed := sqlStatementEnd(batch, start, module != "" && module != "VIEW")
+			stmt := batch[start:end]
+			start = end
+			if !stmt[0].later && stmt[0].text == ";" {
 				continue
 			}
-			switch tokens[end].text {
-			case "(":
-				depth++
-			case ")":
-				depth--
-				if depth < 0 {
-					malformed = fmt.Errorf("unmatched SQL parenthesis at byte %d", tokens[end].start)
-					// Resynchronize at the next semicolon.
-					for end < len(tokens) && (tokens[end].later || tokens[end].text != ";") {
-						end++
-					}
-					end = min(end+1, len(tokens))
-					break scan
-				}
-			case ";":
-				// A semicolon inside parentheses ends a statement that never
-				// closed them rather than joining it to the next one.
-				if depth > 0 {
-					malformed = fmt.Errorf("unclosed SQL parenthesis at byte %d", tokens[start].start)
-				}
-				end++
-				break scan
+			statements++
+			if malformed != nil {
+				drop(malformed)
+				continue
 			}
-		}
-		if malformed == nil && depth > 0 {
-			malformed = fmt.Errorf("unclosed SQL parenthesis at byte %d", tokens[start].start)
-		}
-		stmt := tokens[start:end]
-		start = end
-		if len(stmt) == 0 || !stmt[0].later && stmt[0].text == ";" {
-			continue
-		}
-		statements++
-		if malformed != nil {
-			drop(malformed)
-			continue
-		}
-		head := stmt
-		if slices.ContainsFunc(stmt, func(token sqlToken) bool { return token.later }) {
-			head = slices.DeleteFunc(slices.Clone(stmt), func(token sqlToken) bool { return token.later })
-		}
-		sourceID := rel
-		if len(head) > 0 && strings.EqualFold(head[0].text, "CREATE") {
-			at := 1
-			if at+1 < len(head) && strings.EqualFold(head[at].text, "OR") && strings.EqualFold(head[at+1].text, "REPLACE") {
-				at += 2
+			head := stmt
+			if slices.ContainsFunc(stmt, func(token sqlToken) bool { return token.later }) {
+				head = slices.DeleteFunc(slices.Clone(stmt), func(token sqlToken) bool { return token.later })
 			}
-			if at < len(head) && (strings.EqualFold(head[at].text, "TEMP") || strings.EqualFold(head[at].text, "TEMPORARY") || strings.EqualFold(head[at].text, "UNLOGGED") || strings.EqualFold(head[at].text, "MATERIALIZED")) {
-				at++
-			}
-			if at < len(head) {
-				kind := Kind("")
-				switch strings.ToUpper(head[at].text) {
-				case "TABLE", "VIEW", "TYPE":
-					kind = "type"
-				case "FUNCTION", "PROCEDURE":
-					kind = "function"
-				}
-				if kind != "" {
-					at++
-					if at+2 < len(head) && strings.EqualFold(head[at].text, "IF") && strings.EqualFold(head[at+1].text, "NOT") && strings.EqualFold(head[at+2].text, "EXISTS") {
-						at += 3
-					}
-					name, _ := sqlName(head, at)
-					// A name a preprocessor fills in (:name, {{ name }}) defines
-					// nothing to point at, but the statement's references count.
-					dynamic := at < len(head) && head[at].kind == 'v'
-					if name == "" && !dynamic {
-						drop(fmt.Errorf("CREATE %s has no name at byte %d", head[at-1].text, head[0].start))
-						continue
-					}
-					if name != "" {
-						base := rel + "#" + name
-						sourceID = base
-						for suffix := 2; ; suffix++ {
-							if _, taken := minted[sourceID]; !taken {
-								break
-							}
-							sourceID = fmt.Sprintf("%s~%d", base, suffix)
-						}
-						minted[sourceID] = struct{}{}
-						body := source[head[0].start:head[len(head)-1].end]
-						header := body
-						if cut := strings.IndexAny(header, "(\n"); cut >= 0 {
-							header = header[:cut]
-						}
-						if cut := strings.Index(strings.ToUpper(header), " AS "); cut >= 0 {
-							header = header[:cut]
-						}
-						header = strings.TrimSpace(header)
-						nodes = append(nodes, NodeV1{
-							ID: sourceID, Name: name, Kind: kind, Path: rel,
-							Span: fmt.Sprintf("L%d-L%d", lineOf(head[0].start), lineOf(head[len(head)-1].end)), Signature: &header,
-							Exported: true, Origin: "sql", BodyHash: sourcefiles.Hash(body),
-							BodyText: new(searchBody(body, maxBodyChars)), SummaryState: "pending",
-						})
-					}
-				}
-			}
-		}
-		var addReferences func([]sqlToken)
-		addReferences = func(items []sqlToken) {
-			for i, token := range items {
-				if token.kind == 'd' {
-					open := strings.IndexByte(token.text[1:], '$') + 2
-					if inner, err := lexSQL(token.text[open : len(token.text)-open]); err == nil {
-						addReferences(inner)
-					}
+			sourceID := rel
+			kind, at := sqlDefinition(head, module, nameAt)
+			if kind != "" {
+				name, _ := sqlName(head, at)
+				// A name a preprocessor fills in (:name, {{ name }}) defines
+				// nothing to point at, but the statement's references count.
+				dynamic := at < len(head) && head[at].kind == 'v'
+				if name == "" && !dynamic {
+					drop(fmt.Errorf("CREATE %s has no name at byte %d", head[at-1].text, head[0].start))
 					continue
 				}
-				if strings.EqualFold(token.text, "REFERENCES") || strings.EqualFold(token.text, "FROM") || strings.EqualFold(token.text, "JOIN") {
-					if name, _ := sqlName(items, i+1); name != "" {
-						edges = append(edges, rawEdge{source: sourceID, relation: "references", name: name, file: rel})
+				if name != "" {
+					base := rel + "#" + name
+					sourceID = base
+					for suffix := 2; ; suffix++ {
+						if _, taken := minted[sourceID]; !taken {
+							break
+						}
+						sourceID = fmt.Sprintf("%s~%d", base, suffix)
 					}
+					minted[sourceID] = struct{}{}
+					body := source[head[0].start:head[len(head)-1].end]
+					header := body
+					if cut := strings.IndexAny(header, "(\n"); cut >= 0 {
+						header = header[:cut]
+					}
+					if cut := strings.Index(strings.ToUpper(header), " AS "); cut >= 0 {
+						header = header[:cut]
+					}
+					header = strings.TrimSpace(header)
+					nodes = append(nodes, NodeV1{
+						ID: sourceID, Name: name, Kind: kind, Path: rel,
+						Span: fmt.Sprintf("L%d-L%d", lineOf(head[0].start), lineOf(head[len(head)-1].end)), Signature: &header,
+						Exported: true, Origin: "sql", BodyHash: sourcefiles.Hash(body),
+						BodyText: new(searchBody(body, maxBodyChars)), SummaryState: "pending",
+					})
 				}
 			}
+			triggerOn := -1
+			if module == "TRIGGER" {
+				_, triggerOn = sqlName(stmt, nameAt)
+			}
+			edges = appendSQLDependencies(edges, stmt, rel, sourceID, triggerOn, lineOf)
+
 		}
-		addReferences(stmt)
 	}
 	if dropped == 0 {
 		return nodes, edges, "", nil
 	}
 	return nodes, edges, fmt.Sprintf("%d of %d SQL statements not indexed (%v)", dropped, statements, firstDropped), nil
+}
+
+func sqlStatementEnd(tokens []sqlToken, start int, module bool) (int, error) {
+	end, depth := start, 0
+	var malformed error
+scan:
+	for ; end < len(tokens); end++ {
+		if tokens[end].later {
+			continue
+		}
+		switch tokens[end].text {
+		case "(":
+			depth++
+		case ")":
+			depth--
+			if depth < 0 {
+				malformed = fmt.Errorf("unmatched SQL parenthesis at byte %d", tokens[end].start)
+				// Resynchronize at the next semicolon.
+				for end < len(tokens) && (tokens[end].later || tokens[end].text != ";") {
+					end++
+				}
+				end = min(end+1, len(tokens))
+				break scan
+			}
+		case ";":
+			if module {
+				continue
+			}
+			// A semicolon inside parentheses ends a statement that never
+			// closed them rather than joining it to the next one.
+			if depth > 0 {
+				malformed = fmt.Errorf("unclosed SQL parenthesis at byte %d", tokens[start].start)
+			}
+			end++
+			break scan
+		}
+	}
+	if malformed == nil && depth > 0 {
+		malformed = fmt.Errorf("unclosed SQL parenthesis at byte %d", tokens[start].start)
+	}
+	return end, malformed
+}
+
+func sqlDefinition(head []sqlToken, module string, nameAt int) (Kind, int) {
+	if module == "VIEW" {
+		return "type", nameAt
+	}
+	if module != "" {
+		return "function", nameAt
+	}
+	if !sqlKeyword(head, 0, "CREATE") {
+		return "", 0
+	}
+	at := 1
+	if sqlKeyword(head, at, "OR") && sqlKeyword(head, at+1, "REPLACE") {
+		at += 2
+	}
+	if sqlKeyword(head, at, "TEMP") || sqlKeyword(head, at, "TEMPORARY") || sqlKeyword(head, at, "UNLOGGED") || sqlKeyword(head, at, "MATERIALIZED") {
+		at++
+	}
+	if at >= len(head) {
+		return "", 0
+	}
+	var kind Kind
+	switch strings.ToUpper(head[at].text) {
+	case "TABLE", "VIEW", "TYPE":
+		kind = "type"
+	case "FUNCTION", "PROCEDURE":
+		kind = "function"
+	default:
+		return "", 0
+	}
+	at++
+	if sqlKeyword(head, at, "IF") && sqlKeyword(head, at+1, "NOT") && sqlKeyword(head, at+2, "EXISTS") {
+		at += 3
+	}
+	return kind, at
+}
+
+func appendSQLDependencies(edges []rawEdge, items []sqlToken, rel, sourceID string, triggerOn int, lineOf func(int) int) []rawEdge {
+	for i, token := range items {
+		if token.kind == 'd' {
+			open := strings.IndexByte(token.text[1:], '$') + 2
+			if inner, err := lexSQL(token.text[open : len(token.text)-open]); err == nil {
+				edges = appendSQLDependencies(edges, inner, rel, sourceID, -1, nil)
+			}
+			continue
+		}
+		relation, at := sqlDependency(items, i)
+		if i == triggerOn && sqlKeyword(items, i, "ON") {
+			relation, at = "references", i+1
+		}
+		// EXECUTE in a PostgreSQL dollar body executes an expression.
+		if relation == "" || relation == "calls" && lineOf == nil {
+			continue
+		}
+		name, _ := sqlName(items, at)
+		if name == "" {
+			continue
+		}
+		edge := rawEdge{source: sourceID, relation: relation, name: name, file: rel}
+		if relation == "calls" {
+			edge.line = lineOf(token.start)
+		}
+		edges = append(edges, edge)
+	}
+	return edges
 }

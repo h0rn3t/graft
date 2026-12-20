@@ -261,8 +261,17 @@ func TestSQLReferenceResolutionContract(t *testing.T) {
 }
 
 func TestSQLBuildCacheContract(t *testing.T) {
+	for _, fileName := range []string{"schema.SQL", "schema.TSQL"} {
+		t.Run(fileName, func(t *testing.T) {
+			checkSQLBuildCache(t, fileName)
+		})
+	}
+}
+
+func checkSQLBuildCache(t *testing.T, fileName string) {
+	t.Helper()
 	root := t.TempDir()
-	file := filepath.Join(root, "schema.SQL")
+	file := filepath.Join(root, fileName)
 	if err := os.WriteFile(file, []byte("CREATE TABLE app.users (id bigint);\n"), 0o644); err != nil {
 		t.Fatalf("WriteFile(%q) error = %v", file, err)
 	}
@@ -292,7 +301,7 @@ func TestSQLBuildCacheContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildGraph(%q, %#v) after same-stat edit error = %v", root, opts, err)
 	}
-	if changed.Parsed != 1 || changed.Reused != 0 || !slices.ContainsFunc(changed.Graph.Nodes, func(node NodeV1) bool { return node.ID == "schema.SQL#app.teams" }) {
+	if changed.Parsed != 1 || changed.Reused != 0 || !slices.ContainsFunc(changed.Graph.Nodes, func(node NodeV1) bool { return node.ID == fileName+"#app.teams" }) {
 		t.Errorf("BuildGraph(%q, %#v) after same-stat edit = %#v, want freshly parsed app.teams", root, opts, changed)
 	}
 	if err := os.Remove(file); err != nil {

@@ -160,7 +160,7 @@ func oracleLanguage(file string) string {
 		return "java"
 	case ".rs":
 		return "rust"
-	case ".sql":
+	case ".sql", ".tsql":
 		return "sql"
 	case ".c", ".h":
 		return "c"

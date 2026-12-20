@@ -17,7 +17,7 @@ func attachLeadingDocs(rel, source string, nodes []NodeV1) {
 	switch strings.ToLower(path.Ext(rel)) {
 	case ".py", ".pyi":
 		prefix = "#"
-	case ".sql":
+	case ".sql", ".tsql":
 		prefix = "--"
 	}
 	lines := strings.Split(source, "\n")

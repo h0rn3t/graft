@@ -254,6 +254,7 @@ flowchart LR
 - **Java**: `.java`
 - **Rust**: `.rs`
 - **PostgreSQL**: `.sql`
+- **SQL Server (T-SQL)**: `.sql`, `.tsql`
 - **C**: `.c`, `.h`
 - **C++**: `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`
 
@@ -271,6 +272,13 @@ flowchart LR
   стає вузлом `type`, а `FUNCTION|PROCEDURE` — вузлом `function`; `FROM`, `JOIN` і
   `REFERENCES` стають ребрами `references`, зокрема всередині тіл `$$`. Метакоманди
   psql, `:vars`, Jinja `{{ }}` і `@extschema@` не заважають розбору.
+- **SQL Server** — put `GO` on its own line between batches. Graft keeps procedure,
+  function and trigger bodies together through the end of the batch. It recognizes
+  `PROC`, `CREATE OR ALTER`, bracketed names, static `EXEC[UTE]` calls and direct
+  table targets of `INSERT`, `UPDATE`, `DELETE` and `MERGE`. Dynamic SQL and
+  runtime name resolution are outside the scope of static extraction. Use the
+  indexed lowercase spelling for exact reads, e.g. `graft read dbo.report` for
+  `[dbo].[Report]`.
 
 ---
 

@@ -303,7 +303,7 @@ func mapLanguageLabel(path string) string {
 	if generic, ok := genericLanguageOf(path); ok {
 		return generic
 	}
-	if strings.EqualFold(filepath.Ext(path), ".sql") {
+	if isSQLFile(path) {
 		return "sql"
 	}
 	return ""

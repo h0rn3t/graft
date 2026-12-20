@@ -203,7 +203,7 @@ func extractFile(rel, source string) (extractResult, error) {
 
 // extractSource dispatches a file to the extractor for its language.
 func extractSource(rel, source string) (extractResult, error) {
-	if strings.EqualFold(path.Ext(rel), ".sql") {
+	if isSQLFile(rel) {
 		return extractSQL(rel, source)
 	}
 	if generic, ok := genericLanguageOf(rel); ok {
