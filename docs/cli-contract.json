@@ -60,18 +60,18 @@
     {
       "name": "read",
       "usage": "graft read [options] <symbol> [dir]",
-      "options": ["--also <symbol>", "--budget <tokens>", "--json", "--no-refresh"],
+      "options": ["--also <symbol>", "--callees <mode>", "--budget <tokens>", "--json", "--no-refresh"],
       "backend": "go",
-      "stdout": "single definition with span and hash, whole or, over the budget, a container's member outline or a function's head with ⋮ gap lines, a resolution note when a copy or wrong path was skipped, and same-directory callees inlined or listed within budget, or JSON {id,name,kind,pointer,sourceHash,code,note?,callees?}; --also returns a shared-budget batch with per-item ok/partial/covered/omitted/error status, or JSON {results:[...]}",
+      "stdout": "single definition with span and hash, whole or, over the budget, a container's member outline or a function's head with ⋮ gap lines, a resolution note when a copy or wrong path was skipped, and same-directory callees within budget (--callees source by default, auto, signatures or none), or JSON {id,name,kind,pointer,sourceHash,code,note?,callees?}; --also returns a shared-budget batch with per-item ok/partial/covered/omitted/error status, or JSON {results:[...]}",
       "exit": { "0": "single definition or valid batch answered; inspect batch item statuses for omissions and errors", "1": "invalid request, missing graph, metadata over budget, or an unresolved, unsafe or stale single definition, or one whose declaration alone exceeds the budget" },
       "effects": ["refresh: see queryRefresh"]
     },
     {
       "name": "skeleton",
       "usage": "graft skeleton [options] <file> [dir]",
-      "options": ["--json", "--no-refresh"],
+      "options": ["--compact", "--json", "--no-refresh"],
       "backend": "go",
-      "stdout": "signature list, or JSON `{file, entries, note?}`",
+      "stdout": "signature list (--compact skips fields and documentation), or JSON `{file, entries, note?}`",
       "exit": { "0": "always, including a missing graph (`note: \"no wiring graph — run `graft build` first\"`) or unknown file" },
       "effects": ["refresh: see queryRefresh"]
     },

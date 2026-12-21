@@ -154,6 +154,7 @@ var mcpTools = []mcpToolDefinition{
 				"symbol":          map[string]any{"type": "string", "description": "exact name, node ID or path::name (child prefix in a workspace)"},
 				"also":            mcpAlsoSchema,
 				"seen":            mcpSeenSchema,
+				"history":         map[string]any{"type": "string", "maxLength": 64, "description": "Start with new, then pass the latest history handle to skip retained source. Restart after compaction. Excludes seen."},
 				"include_callees": map[string]any{"type": "string", "enum": []string{"none", "signatures", "auto", "source"}, "description": "single reads only, default source; auto limits helper bodies to 25%"},
 				"budget":          mcpBudgetSchema,
 			},
@@ -705,9 +706,17 @@ func mcpCallWithCache(ctx context.Context, root, contextDir, dirOverride, reques
 					readSymbols = append(readSymbols, selector)
 				}
 			}
+			if value, exists := args["history"]; exists {
+				handle, ok := value.(string)
+				if name != "graft_read_symbol" || !ok || handle == "" || len(handle) > 64 || askOpts.references || cache == nil {
+					return mcpResult{text: "history requires a read with a nonempty handle up to 64 bytes and no seen", isError: true}
+				}
+				askOpts.history = cache.reads.fork(handle)
+				askOpts.seen = askOpts.history.refs
+			}
 			if value, exists := args["include_callees"]; exists {
 				mode, _ := value.(string)
-				if name != "graft_read_symbol" || len(readSymbols) > 0 || !slices.Contains([]string{"none", "signatures", "auto", "source"}, mode) {
+				if name != "graft_read_symbol" || len(readSymbols) > 0 || !validCalleeMode(mode) {
 					return mcpResult{text: "include_callees requires a single read and none, signatures, auto or source", isError: true}
 				}
 				askOpts.calleeMode = mode
@@ -777,12 +786,20 @@ func mcpCallWithCache(ctx context.Context, root, contextDir, dirOverride, reques
 	switch name {
 	case "graft_read_symbol":
 		var stdout, stderr bytes.Buffer
+		if askOpts.history != nil {
+			askOpts.queryNote = strings.TrimSpace(askOpts.queryNote + "\nhistory: " + askOpts.history.handle)
+		}
 		status := runRead(callersOptions{
+			history: askOpts.history,
 			command: "read", query: mcpString(args["symbol"]), symbols: readSymbols, calleeMode: askOpts.calleeMode, references: askOpts.references, seen: askOpts.seen, root: root, rootSet: true,
 			contextDir: dirOverride, budget: askOpts.budget, queryNote: askOpts.queryNote,
 			queryCache: cache, mcp: true, noRefresh: true,
 		}, &stdout, &stderr)
-		return mcpResult{text: strings.TrimRight(stderr.String()+stdout.String(), "\n"), isError: status != 0}
+		text := strings.TrimRight(stderr.String()+stdout.String(), "\n")
+		if status == 0 && askOpts.history != nil && ctx.Err() == nil && savings.Length(text) <= mcpResultCeiling {
+			cache.reads.save(askOpts.history)
+		}
+		return mcpResult{text: text, isError: status != 0}
 	case "graft_find_code":
 		query := mcpString(args["query"])
 		limit := 5

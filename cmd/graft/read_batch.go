@@ -152,6 +152,11 @@ func writeReadBatch(root string, workspace graph.WorkspaceGraphs, opts callersOp
 	if _, err := io.WriteString(stdout, renderReadBatch(items, opts.jsonOutput, flow)); err != nil {
 		return 1
 	}
+	for _, item := range items {
+		if item.Status == "ok" {
+			opts.history.record(*item.Result)
+		}
+	}
 	return 0
 }
 

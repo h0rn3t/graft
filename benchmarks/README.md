@@ -185,3 +185,55 @@ Checks on the same tree: `go build ./...`, `go vet ./...`, `golangci-lint run ./
 passed except `internal/jsmath` `TestLogMatchesNode`, which also fails on
 the unmodified 2935b9c tree: on this machine `node` is the Bun shim (1.4.5),
 whose `Math.log` differs from Node's on 2,158 inputs.
+
+## Separating response size from call count
+
+Run the same ten tasks with each combination of flags below. Counts include
+arguments and answer text with stable surrogate references. The MCP catalog
+costs 1,153 tokens separately. History checks run outside the totals.
+
+| Flags | Tokens | Calls | First responses with all evidence | Repeated body tokens |
+| --- | ---: | ---: | ---: | ---: |
+| Neither | 14,990 | 11 | 9 | 5,429 |
+| `--compact` | 8,761 | 11 | 9 | 1,881 |
+| `--batch-known` | 12,533 | 10 | 10 | 3,897 |
+| `--compact --batch-known` | 7,868 | 10 | 10 | 1,881 |
+
+The batch experiment assumes the caller already knows both selectors.
+The fixture's runMCP calls newMCPServerWith. The evidence check also requires
+newMCPServer, a different function. Requesting both in one read saves the
+fallback and omits automatic helpers. These numbers measure existing MCP
+options on scripted tasks. They cannot establish how often an agent knows
+both names or whether it finishes faster.
+
+### Choosing a request
+
+- For one definition, use `graft read Handler --callees none`. Use
+  `signatures` for helper declarations, `auto` to limit helper bodies to
+  a quarter of the budget or `source` for the original behavior.
+  MCP uses `include_callees`.
+- For related definitions, use `graft read Handler --also Validate` or
+  `{"symbol":"Handler","also":["Validate"]}` with graft_read_symbol.
+  Omit the callee mode for batches. Check partial and omitted results.
+- For an API overview, use `graft skeleton file.go --compact` or
+  `view: "compact"` with graft_file_api. Request full detail for fields or docs.
+- When a location is unknown and the task involves edits, use
+  `graft ask "task" --source --intent edit` for related callers and tests.
+
+### Reusing exact reads
+
+Start graft_read_symbol with `{"symbol":"Handler","history":"new"}`. Pass the
+returned history handle in the next call, for example
+`{"symbol":"Validate","also":["Handler"],"history":"<handle>"}`.
+The server skips unchanged complete bodies already supplied in this chain.
+Each response returns a fresh handle. Concurrent requests using the same
+parent handle form independent branches. Keep the handle only while the
+client retains all prior answers in that branch. After compaction, truncation
+or a context switch, omit history or start with new. For cross-tool reuse
+use explicit seen references separately.
+
+Each server retains up to 64 snapshots with up to 256 content references each.
+Snapshots store identifiers only. Unknown or evicted handles start empty.
+Changes in source or location invalidate the affected reference. Partial
+definitions and omitted items remain eligible for delivery. History reduces
+repeated text and still requires a request.

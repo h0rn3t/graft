@@ -19,6 +19,7 @@ import (
 )
 
 type readResult struct {
+	historyRef string
 	Ref        string     `json:"ref,omitempty"`
 	Unchanged  bool       `json:"unchanged,omitempty"`
 	Signature  string     `json:"signature,omitempty"`
@@ -34,7 +35,15 @@ type readResult struct {
 	Callees []readResult `json:"callees,omitempty"`
 }
 
+func validCalleeMode(mode string) bool {
+	return slices.Contains([]string{"none", "signatures", "auto", "source"}, mode)
+}
+
 func runRead(opts callersOptions, stdout, stderr io.Writer) int {
+	if opts.calleeMode != "" && (opts.symbols != nil || !validCalleeMode(opts.calleeMode)) {
+		writeDiagnostic(stderr, "--callees requires a single read and none, signatures, auto or source\n")
+		return 1
+	}
 	budget, err := validateAskOptions(opts)
 	if err != nil {
 		writeDiagnostic(stderr, "%v\n", err)
@@ -92,7 +101,7 @@ func runRead(opts callersOptions, stdout, stderr io.Writer) int {
 	result.useReference(opts)
 	text := renderReadResult(result, opts.jsonOutput)
 	if required := savings.Tokens(savings.Length(text + diagnostics.String())); required > budget {
-		result.Ref = ""
+		result.Ref, result.historyRef = "", ""
 		fitted, ok := fitReadResult(workspace.Loaded[match.child].Graph, match.node, result, required, opts.mcp, func(candidate readResult) bool {
 			return savings.Tokens(savings.Length(renderReadResult(candidate, opts.jsonOutput)+diagnostics.String())) <= budget
 		})
@@ -114,6 +123,10 @@ func runRead(opts callersOptions, stdout, stderr io.Writer) int {
 	text = renderReadResult(result, opts.jsonOutput)
 	if _, err := io.WriteString(stdout, text); err != nil {
 		return 1
+	}
+	opts.history.record(result)
+	for _, callee := range result.Callees {
+		opts.history.record(callee)
 	}
 	// The baseline is the definition's own file; inlined callees add nothing.
 	for _, node := range workspace.Loaded[match.child].Graph.Nodes {
@@ -369,11 +382,16 @@ func renderCallee(callee readResult) string {
 }
 
 func (result *readResult) useReference(opts callersOptions) {
-	if !opts.references {
+	if !opts.references && opts.history == nil {
 		return
 	}
-	result.Ref = contentRef(opts.root, result.Pointer, result.SourceHash, result.Code)
-	if slices.Contains(opts.seen, result.Ref) {
+	ref := contentRef(opts.root, result.Pointer, result.SourceHash, result.Code)
+	if opts.history != nil {
+		result.historyRef = ref
+	} else {
+		result.Ref = ref
+	}
+	if slices.Contains(opts.seen, ref) {
 		result.Unchanged = true
 		result.Code = ""
 	}

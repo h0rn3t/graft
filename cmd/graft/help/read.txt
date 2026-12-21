@@ -15,6 +15,7 @@ Arguments:
 
 Options:
   --also <symbol>    add another exact selector (repeatable, at most 8 total)
+  --callees <mode>  single read only: source (default), auto (25% helper budget), signatures or none
   --budget <tokens>  total estimated-token budget, 128-64000 (default: "2000")
   --json             output id, name, kind, pointer, sourceHash, code, note and callees as JSON
   --no-refresh       skip graph refresh; still reject source that differs from the graph

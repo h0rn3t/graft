@@ -176,12 +176,16 @@ func (work *traceWork) cover(child string, results []callersResult) {
 func structureFile(ws graph.WorkspaceGraphs, key string, compact bool) graph.SkeletonResult {
 	result := workspaceSkeleton(ws, key)
 	if compact {
-		result.Entries = slices.DeleteFunc(result.Entries, func(e graph.SkeletonEntry) bool { return e.Kind == "field" })
-		for i := range result.Entries {
-			result.Entries[i].Summary = nil
-		}
+		compactSkeleton(&result)
 	}
 	return result
+}
+
+func compactSkeleton(result *graph.SkeletonResult) {
+	result.Entries = slices.DeleteFunc(result.Entries, func(e graph.SkeletonEntry) bool { return e.Kind == "field" })
+	for i := range result.Entries {
+		result.Entries[i].Summary = nil
+	}
 }
 
 func workspaceSkeleton(ws graph.WorkspaceGraphs, key string) graph.SkeletonResult {

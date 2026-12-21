@@ -28,6 +28,9 @@ func runSkeleton(opts callersOptions, stdout, stderr io.Writer) int {
 	}
 	if err == nil {
 		result = graph.Skeleton(*loaded, opts.query)
+		if opts.compact {
+			compactSkeleton(&result)
+		}
 	}
 	if opts.jsonOutput {
 		return writeSkeletonJSON(stdout, stderr, result)

@@ -18,6 +18,7 @@ REV = "2935b9c6025e486a92fd0d44829a983d7c4152f2"
 parser = argparse.ArgumentParser()
 parser.add_argument("binary", type=Path)
 parser.add_argument("--compact", action="store_true")
+parser.add_argument("--batch-known", action="store_true", help="request both known dependency selectors together")
 parser.add_argument("--negative", action="store_true")
 args = parser.parse_args()
 if importlib.metadata.version("tiktoken") != "0.14.0":
@@ -114,7 +115,8 @@ with tempfile.TemporaryDirectory() as tmp:
             expected.append("missing evidence")
         task("wrapper", "read_symbol", expected, symbol="mcpCall", **detail)
         task("dependencies", "read_symbol", ["func runMCP(", "func newMCPServer("],
-             "newMCPServer", symbol="runMCP", **detail)
+             "newMCPServer", symbol="runMCP",
+             **({"also": ["newMCPServer"]} if args.batch_known else detail))
         query = "how does MCP refresh the graph before a query"
         refs = task("discovery", "find_code", ["mcp.go:L622-L800",
                     "refresh = graph.EnsureFreshGraph("], "mcpCallWithCache",
@@ -139,6 +141,16 @@ with tempfile.TemporaryDirectory() as tmp:
                 if bool(result.get("isError")) != error or not all(x in text for x in expected):
                     raise ValueError((tool, fields, text))
                 return text
+
+            # History is opt-in. Exercise retention and reset outside the timed tasks.
+            fields = dict(symbol="mcpCall", include_callees="none", history="new")
+            first = check("read_symbol", fields, ["// updated"])
+            fields["history"] = re.search(r"^history: (\S+)$", first, re.M)[1]
+            retained = check("read_symbol", fields, ["unchanged"])
+            if "// updated" in retained:
+                raise ValueError("retained source repeated")
+            fields["history"] = "new"
+            check("read_symbol", fields, ["// updated"])
 
             for scope in ("left", "right"):
                 (root / scope).mkdir()

@@ -40,6 +40,8 @@ type callersOptions struct {
 	seen               []string
 	references         bool
 	calleeMode         string
+	compact            bool
+	history            *readHistory
 	queryNote          string
 	budgetOverhead     string
 	queryCache         *queryCache
@@ -273,6 +275,8 @@ func queryOptions(parsed invocation) callersOptions {
 		maxDirs:     value("--max-dirs"),
 		limit:       value("--limit"),
 		budget:      value("--budget"),
+		calleeMode:  value("--callees"),
+		compact:     flags.bools["--compact"],
 		intent:      value("--intent"),
 		direction:   value("--direction"),
 		depth:       value("--depth"),

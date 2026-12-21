@@ -8,6 +8,7 @@ Arguments:
   dir           repository root (default: nearest ancestor with a graft/ index)
 
 Options:
+  --compact     omit fields and documentation
   --json        output the result as JSON
   --no-refresh  skip the freshness check — answer from the graph as-is
   -h, --help    display help for command

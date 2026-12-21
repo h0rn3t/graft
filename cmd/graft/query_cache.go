@@ -44,6 +44,7 @@ func (cache *queryCache) tuneMemoryLimit() {
 
 // queryCache shares immutable query data within one MCP server.
 type queryCache struct {
+	reads   readHistories
 	mu      sync.Mutex // guards entries and loading, never held while a file is decoded
 	entries []queryCacheEntry
 	// loading holds one lock per directory: its files are decoded by one call

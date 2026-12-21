@@ -131,8 +131,8 @@ func programSpec() *commandSpec {
 		"--follow-submodules", "--no-follow-submodules", "--follow-nested-repos", "--no-follow-nested-repos",
 		"--include-dir <name>", "--exclude-dir <path>", "--only-dir <path>", "--no-gitignore", "--no-ignore")
 	add(program, "graft ask [options] <query> [dir]", "-n, --limit <n>", "--source", "--full", "--budget <tokens>", "--intent <lookup|edit>", "--in <path>", "--json", "--no-graph-rank", "--no-refresh")
-	add(program, "graft skeleton [options] <file> [dir]", "--json", "--no-refresh")
-	add(program, "graft read [options] <symbol> [dir]", "--also <symbol>", "--budget <tokens>", "--json", "--no-refresh")
+	add(program, "graft skeleton [options] <file> [dir]", "--compact", "--json", "--no-refresh")
+	add(program, "graft read [options] <symbol> [dir]", "--also <symbol>", "--callees <mode>", "--budget <tokens>", "--json", "--no-refresh")
 	add(program, "graft check [options] [dir]", "-e, --extensions <exts...>", "--json")
 	add(program, "graft stats [options] [dir]", "--json")
 	add(program, "graft microskills [options] [dir]", "--all", "--json")
