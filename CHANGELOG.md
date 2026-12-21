@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.3 - 2026-12-21
+
+### Added
+
+- Use `graft read Handler --callees none` for the definition alone, `signatures` for helper declarations or `auto` to limit helper bodies to a quarter of the budget. The default remains `source`. Use `graft skeleton file.go --compact` to omit fields and documentation.
+- MCP clients can start `graft_read_symbol` with `history: "new"` and pass the returned handle on subsequent reads to skip unchanged definitions. Start fresh after context compaction. Parallel requests keep separate histories.
+- The MCP replay benchmark now measures compact responses and batching known symbols separately with `--compact` and `--batch-known`.
+
 ## 0.8.2 - 2026-12-21
 
 ### Added
