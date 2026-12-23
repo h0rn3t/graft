@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.4 - 2026-12-23
+
+### Added
+
+- **Shell reads of indexed files get a nudge.** When Claude Code prints an indexed file with `cat`, `sed`, `head` or a similar command, the hook names the file and points at `graft skeleton` and `graft read`, once per session. The note has its own push channel, shown as `push read nudge` in `graft stats` and `readNudge` in `graft stats --json`, so a search nudge that was turned off does not silence it.
+
+### Changed
+
+- The session note for Claude Code now names shell `grep`, `cat`, `sed` and `head` next to Grep and Read, and suggests the graft CLI for chained shell commands.
+
+### Fixed
+
+- Shell commands that search or read indexed source in Claude Code now count as source reads. Before, only the Read, Grep and Glob tools did, so the graft share in `graft stats` came out too high and a graft call after several `cat` calls still counted as following the session note. Expect that share to drop in sessions that read through the shell.
+
 ## 0.8.3 - 2026-12-21
 
 ### Added
