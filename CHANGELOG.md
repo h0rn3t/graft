@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+
+- **Windows: the background graph sync runs again.** It could not write its marker into the lock file it had locked, nor clear a released or stale one, so the hooks stopped refreshing the graph.
+- Windows: `graft build` names a missing directory as missing, and prints the gitignore note for a repository on another drive than the current directory. Hooks no longer take `/usr/include` in a shell command for a directory of the repository.
+
 ## 0.8.5 - 2026-12-24
 
 ### Added
