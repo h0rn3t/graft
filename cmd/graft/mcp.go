@@ -172,7 +172,7 @@ source files; one call usually replaces several.
 
 - Known symbols: graft_read_symbol, several in one call with also: [...]. Do not search for them first.
 - Unknown location: graft_find_code; in: when the path is known.
-- Known file: graft_file_api. Every occurrence: graft_find_all. Callers, callees, blast radius: graft_trace_calls. Orientation: graft_repo_map.
+- Known file: graft_file_api, view: compact if large. Every occurrence: graft_find_all, source: false for a plain list of matches. Callers, callees, blast radius: graft_trace_calls. Orientation: graft_repo_map.
 
 Use returned source as evidence without re-reading it; read truncated hits together in one graft_read_symbol call (also: [...]). Results reflect uncommitted edits.`
 
