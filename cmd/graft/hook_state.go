@@ -46,6 +46,7 @@ type sessionState struct {
 	Nudges              int                `json:"nudges"` // no longer incremented; kept for the session file format
 	SearchNudges        int                `json:"searchNudges,omitzero"`
 	ReadNudges          int                `json:"readNudges,omitzero"`
+	GuardedCalls        []string           `json:"guardedCalls,omitempty"` // hashes of calls held back once, oldest first
 	TurnUsedGraft       *bool              `json:"turnUsedGraft,omitempty"`
 	InputCostMicros     *int               `json:"inputCostMicros,omitempty"`
 	InputTokensBilled   *int               `json:"inputTokensBilled,omitempty"`

@@ -46,7 +46,7 @@ func ClaudeGlobalTargets(home string) []PlannedWrite {
 		return PlannedWrite{HostID: "claude", ID: id, Path: path, Scope: ScopeGlobal, Kind: kind, What: what}
 	}
 	return []PlannedWrite{
-		target("claude-global-hooks", filepath.Join(home, ".claude", "settings.json"), WriteHook, "SessionStart / SubagentStart / UserPromptSubmit / PostToolUse / Stop / SubagentStop"),
+		target("claude-global-hooks", filepath.Join(home, ".claude", "settings.json"), WriteHook, "SessionStart / SubagentStart / UserPromptSubmit / PreToolUse / PostToolUse / Stop / SubagentStop"),
 		target("claude-global-mcp", filepath.Join(home, ".claude.json"), WriteMCP, "mcpServers.graft"),
 	}
 }
@@ -73,6 +73,8 @@ func graftBlocks(binary, suffix string) []graftBlock {
 		return out
 	}
 	return []graftBlock{
+		// Holds back shell reads of large indexed files.
+		{event: "PreToolUse", blocks: []jsonjs.Value{block("Bash", "pre-tool", 8)}},
 		{event: "PostToolUse", blocks: []jsonjs.Value{
 			block("Write|Edit|MultiEdit", "post-edit", 10),
 			// Search tools get the nudge; graft's own tools and Bash credit query

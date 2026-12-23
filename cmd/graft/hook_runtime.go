@@ -920,6 +920,8 @@ func runHook(ctx context.Context, event string, user bool, shim string, stdin io
 		ctx, cancel := context.WithTimeout(ctx, hookTimeoutDefault)
 		defer cancel()
 		handleHookPostEdit(ctx, input, root, stdout, stderr)
+	case "pre-tool":
+		handleHookPreTool(input, root, stdout)
 	case "tool-savings":
 		handleHookToolUse(input, root, stdout)
 	case "cursor-post-tool":
