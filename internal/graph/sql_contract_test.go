@@ -51,7 +51,7 @@ func TestSQLExtractorContract(t *testing.T) {
 		{Source: "db/schema.SQL#app.active_users", Target: "db/schema.SQL#app.teams", Relation: "references", Confidence: "extracted"},
 		{Source: "db/schema.SQL#app.count_users", Target: "db/schema.SQL#app.users", Relation: "references", Confidence: "extracted"},
 	} {
-		if !slices.Contains(resolved, edge) {
+		if !containsEdge(resolved, edge) {
 			t.Errorf("resolveEdges(extractFile(%q)) = %#v, want %#v", "db/schema.SQL", resolved, edge)
 		}
 	}
@@ -250,7 +250,7 @@ func TestSQLReferenceResolutionContract(t *testing.T) {
 	}
 	edges, _, _ := resolveEdges(nodes, raw, nil)
 	want := EdgeV1{Source: "db/query.sql", Target: "db/app.sql#app.users", Relation: "references", Confidence: "inferred"}
-	if !slices.Contains(edges, want) {
+	if !containsEdge(edges, want) {
 		t.Errorf("resolveEdges(SQL files) = %#v, want %#v", edges, want)
 	}
 	for _, edge := range edges {

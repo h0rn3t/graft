@@ -182,15 +182,20 @@ func resolveEdges(nodes []NodeV1, rawEdges []rawEdge, goModules []goModule) ([]E
 	}
 
 	edges := make([]EdgeV1, 0, len(rawEdges))
-	seen := make(map[string]struct{}, len(rawEdges))
+	seen := make(map[string]int, len(rawEdges))
 	// add links an intent's source to target; of the intents one edge stands
-	// for, the first, in source order, gives its line.
+	// for, the first, in source order, gives its line and the others add theirs.
 	add := func(intent rawEdge, target string, relation Relation, confidence Confidence) {
 		key := intent.source + "\x00" + string(relation) + "\x00" + target
-		if _, ok := seen[key]; ok {
+		if index, ok := seen[key]; ok {
+			edge := &edges[index]
+			at, found := slices.BinarySearch(edge.MoreLines, intent.line)
+			if intent.line > 0 && edge.Line > 0 && intent.line != edge.Line && !found {
+				edge.MoreLines = slices.Insert(edge.MoreLines, at, intent.line)
+			}
 			return
 		}
-		seen[key] = struct{}{}
+		seen[key] = len(edges)
 		edges = append(edges, EdgeV1{Source: intent.source, Target: target, Relation: relation, Confidence: confidence, Line: intent.line})
 	}
 	for _, edge := range rawEdges {
@@ -222,6 +227,10 @@ func resolveEdges(nodes []NodeV1, rawEdges []rawEdge, goModules []goModule) ([]E
 			ix.resolveGoReference(edge, add)
 		case edge.relation == "calls":
 			ix.resolveCall(edge, add)
+		case edge.relation == "unparsed":
+			counts := ix.unresolvedNames[edge.name]
+			counts.Unparsed++
+			ix.unresolvedNames[edge.name] = counts
 		}
 	}
 	ix.addGoImplements(nodes, edges, add)

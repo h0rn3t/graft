@@ -58,7 +58,7 @@ func TestResolveGoInterfacesAndPackageCalls(t *testing.T) {
 		{Source: "cmd/main.go#main", Target: "cmd/main.go#use", Relation: "calls", Confidence: "extracted"},
 		{Source: "cmd/main.go#use", Target: "store/store.go#Getter.Get", Relation: "calls", Confidence: "inferred"},
 	} {
-		if !slices.Contains(edges, want) {
+		if !containsEdge(edges, want) {
 			t.Errorf("resolveEdges(store, main) has no %+v", want)
 		}
 	}
@@ -88,7 +88,7 @@ func TestResolveGoImportsByAssumedName(t *testing.T) {
 			"func main() {\n\tkit.New()\n\tyaml.Unmarshal(nil, nil)\n\tsqlite3.Version()\n\tklog.Info(\"x\")\n}\n",
 	}
 	edges, unresolved := resolveFiles(t, files, []goModule{{module: "example.com/app", dir: "."}, {module: "example.com/kit/v2", dir: "kit"}})
-	if want := (EdgeV1{Source: "cmd/main.go#main", Target: "kit/kit.go#New", Relation: "calls", Confidence: "inferred"}); !slices.Contains(edges, want) {
+	if want := (EdgeV1{Source: "cmd/main.go#main", Target: "kit/kit.go#New", Relation: "calls", Confidence: "inferred"}); !containsEdge(edges, want) {
 		t.Errorf("resolveEdges(kit, main) has no %+v", want)
 	}
 	if want := (UnresolvedCalls{ExternalPackage: 3}); unresolved != want {
@@ -127,7 +127,7 @@ func TestResolveGoFunctionValues(t *testing.T) {
 		reference("app/app.go#single", "app/app.go#onTick"),             // package-level var value
 		{Source: "app/app.go#setup", Target: "app/app.go#register", Relation: "calls", Confidence: "extracted"},
 	} {
-		if !slices.Contains(edges, want) {
+		if !containsEdge(edges, want) {
 			t.Errorf("resolveEdges(app, kit) has no %+v", want)
 		}
 	}
@@ -138,7 +138,7 @@ func TestResolveGoFunctionValues(t *testing.T) {
 		{"app/app.go#shadow", "app/app.go#cb"},      // the parameter cb hides the function
 		{"app/app.go#shadow", "app/app.go#post"},    // the local post hides the function
 	} {
-		if slices.Contains(edges, reference(unwanted.source, unwanted.target)) {
+		if containsEdge(edges, reference(unwanted.source, unwanted.target)) {
 			t.Errorf("resolveEdges(app, kit) has %s references %s, want none", unwanted.source, unwanted.target)
 		}
 	}
@@ -179,7 +179,7 @@ func TestResolveGoTypeUses(t *testing.T) {
 		reference("app/app.go#alloc", "app/app.go#Base"),       // new(T)
 		reference("app/app.go#defaultID", "app/app.go#ID"),     // package-level var type
 	} {
-		if !slices.Contains(edges, want) {
+		if !containsEdge(edges, want) {
 			t.Errorf("resolveEdges(app, kit) has no %+v", want)
 		}
 	}
@@ -191,7 +191,7 @@ func TestResolveGoTypeUses(t *testing.T) {
 		{"app/app.go#List.Push", "app/app.go#T"},     // so does a generic receiver's
 		{"app/app.go#Map", "app/app.go#T"},           // and a generic function's
 	} {
-		if slices.Contains(edges, reference(unwanted.source, unwanted.target)) {
+		if containsEdge(edges, reference(unwanted.source, unwanted.target)) {
 			t.Errorf("resolveEdges(app, kit) has %s references %s, want none", unwanted.source, unwanted.target)
 		}
 	}
@@ -238,7 +238,7 @@ func TestResolveGoCallResultReceivers(t *testing.T) {
 		{Source: "app/app.go#builtins", Target: "app/app.go#Client.Do", Relation: "calls", Confidence: "extracted"}, // new(T) binds no call result over &T{}
 		{Source: "app/app.go#named", Target: "kit/kit.go#Dial", Relation: "calls", Confidence: "inferred"},          // a variable named for a package leaves its calls to the package
 	} {
-		if !slices.Contains(edges, want) {
+		if !containsEdge(edges, want) {
 			t.Errorf("resolveEdges(app, kit) has no %+v", want)
 		}
 	}
@@ -298,7 +298,7 @@ func TestResolveGoReceiverTyping(t *testing.T) {
 		{Source: "app/app.go#shadow", Target: "app/app.go#Logger.Log", Relation: "calls", Confidence: "extracted"},           // l.(T) retypes l in its block only
 		{Source: "app/app.go#Service.Value", Target: "kit/kit.go#Client.Do", Relation: "references", Confidence: "inferred"}, // method value through a field
 	} {
-		if !slices.Contains(edges, want) {
+		if !containsEdge(edges, want) {
 			t.Errorf("resolveEdges(app, kit, api) has no %+v", want)
 		}
 	}
@@ -335,7 +335,7 @@ func TestResolveGoMethodSetRules(t *testing.T) {
 	}
 	edges, _ := resolveFiles(t, files, nil)
 	implements := func(source, target string) bool {
-		return slices.Contains(edges, EdgeV1{Source: source, Target: target, Relation: "implements", Confidence: "inferred"})
+		return containsEdge(edges, EdgeV1{Source: source, Target: target, Relation: "implements", Confidence: "inferred"})
 	}
 	for _, tc := range []struct {
 		source, target string
@@ -364,7 +364,7 @@ func TestResolveGoEmbedsExternalInterface(t *testing.T) {
 			"type File struct{}\n\nfunc (File) Close() error { return nil }\n",
 	}
 	edges, _ := resolveFiles(t, files, nil)
-	if want := (EdgeV1{Source: "rw.go#ReadCloser", Target: "io.Reader", Relation: "extends", Confidence: "inferred"}); !slices.Contains(edges, want) {
+	if want := (EdgeV1{Source: "rw.go#ReadCloser", Target: "io.Reader", Relation: "extends", Confidence: "inferred"}); !containsEdge(edges, want) {
 		t.Errorf("resolveEdges(rw.go) has no %+v", want)
 	}
 	if slices.ContainsFunc(edges, func(edge EdgeV1) bool { return edge.Relation == "implements" }) {
@@ -421,7 +421,7 @@ func TestResolveGoValueUses(t *testing.T) {
 		edge("build", "references", "app/app.go#KindB"),     // so is a key of a literal of a map type
 		edge("build", "writes", "app/app.go#Box.Name"),      // an elided element's key is a field
 	} {
-		if !slices.Contains(edges, want) {
+		if !containsEdge(edges, want) {
 			t.Errorf("resolveEdges(app, kit) has no %+v", want)
 		}
 	}
@@ -430,7 +430,7 @@ func TestResolveGoValueUses(t *testing.T) {
 		edge("untyped", "references", "app/app.go#Box.Name"),                                                     // b's type is not known
 		{Source: "app/app.go#Box.Fill", Target: "app/app.go#Box.cb", Relation: "calls", Confidence: "extracted"}, // a field is read, not called
 	} {
-		if slices.Contains(edges, unwanted) {
+		if containsEdge(edges, unwanted) {
 			t.Errorf("resolveEdges(app, kit) has %+v, want none", unwanted)
 		}
 	}
@@ -484,7 +484,7 @@ func TestResolveEdgeLines(t *testing.T) {
 		// contains is no use, and has no line.
 		{Source: "app.go#Box", Target: "app.go#Box.n", Relation: "contains", Confidence: "extracted"},
 	} {
-		if !slices.Contains(edges, want) {
+		if !containsEdge(edges, want) {
 			t.Errorf("resolveEdges(extractFile(%q)) = %+v, want %+v", "app.go", edges, want)
 		}
 	}

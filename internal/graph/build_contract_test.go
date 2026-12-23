@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/h0rn3t/Graft/internal/sourcefiles"
@@ -531,5 +532,67 @@ func TestBuildGraphExtractionCacheDeltaContract(t *testing.T) {
 	}
 	if _, err := os.Stat(deltaPath); !os.IsNotExist(err) {
 		t.Errorf("Stat(%q) after a full rewrite error = %v, want not exist", deltaPath, err)
+	}
+}
+
+// TestCallersOfLostGoCall uses a make that shadows the builtin: the grammar
+// reads its argument as a type, and masking new does not help.
+func TestCallersOfLostGoCall(t *testing.T) {
+	const lost = "package app\n\nfunc run() {\n\tmake := g\n\t_ = make(f(3)) + g(f(4))\n}\n"
+	files := map[string]string{
+		"go.mod":  "module example.com/app\n",
+		"app.go":  "package app\n\nfunc f(n int) int { return n }\n\nfunc g(n int) int { return n }\n",
+		"lost.go": lost,
+	}
+	root := t.TempDir()
+	for name, content := range files {
+		writeGrepFile(t, root, name, content)
+	}
+	opts := sourcefiles.Options{OutDir: filepath.Join(root, "graft")}
+	build := func(opts sourcefiles.Options) BuildResult {
+		t.Helper()
+		result, err := BuildGraph(root, opts)
+		if err != nil || len(result.Errors) > 0 {
+			t.Fatalf("BuildGraph(%q) = errors %v, %v, want none", root, result.Errors, err)
+		}
+		return result
+	}
+	bounds := func(graph GraphV1) map[string]CallerBound {
+		got := map[string]CallerBound{}
+		for _, node := range graph.Nodes {
+			if bound, ok := CallerBoundOf(graph, node); ok {
+				got[node.Name] = bound
+			}
+		}
+		return got
+	}
+
+	cold := build(opts)
+	want := map[string]CallerBound{"f": {Unparsed: 1}, "g": {Values: 1}, "run": {}}
+	if got := bounds(cold.Graph); !reflect.DeepEqual(got, want) {
+		t.Errorf("caller bounds with a lost call of f = %+v, want %+v", got, want)
+	}
+	if want["f"].Exact() {
+		t.Errorf("%+v.Exact() = true, want false", want["f"])
+	}
+
+	// An edit elsewhere replays lost.go from the extraction cache.
+	writeGrepFile(t, root, "app.go", files["app.go"]+"\nfunc h() {}\n")
+	incremental := build(opts)
+	if incremental.Parsed != 1 || incremental.Reused != 1 {
+		t.Fatalf("BuildGraph() after one edit parsed %d and reused %d files, want 1 and 1", incremental.Parsed, incremental.Reused)
+	}
+	fresh := opts
+	fresh.NoReuse = true
+	if want := build(fresh).Graph; !reflect.DeepEqual(incremental.Graph, want) {
+		t.Errorf("incremental graph = %+v, want the cold one %+v", incremental.Graph, want)
+	}
+
+	// Go being edited is not valid Go: it builds and bounds nothing.
+	writeGrepFile(t, root, "lost.go", strings.TrimSuffix(lost, "}\n"))
+	want = map[string]CallerBound{"f": {}, "g": {Values: 1}, "run": {}, "h": {}}
+	got := bounds(build(opts).Graph)
+	if _, ok := got["f"]; !ok || got["f"].Unparsed != 0 {
+		t.Errorf("caller bounds with invalid Go = %+v, want %+v", got, want)
 	}
 }

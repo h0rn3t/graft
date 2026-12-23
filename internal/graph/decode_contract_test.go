@@ -79,7 +79,7 @@ const everyFieldGraph = `{"meta":{"version":1,"nodeCount":1,"edgeCount":1,"langu
 "nodes":[{"id":"a.go#F","name":"F","kind":"function","path":"a.go","span":"L1-L2","signature":"func F()",
 "exported":true,"origin":"ast","body_hash":"h","chars":7,"body_text":"x","summary_state":"pending","summary":"s",
 "crux":{"code":"c","span":"L1"},"owner":"T","arity":2,"variadic":true,"complexity":3,"generated":true}],
-"edges":[{"source":"a.go#F","target":"a.go#G","relation":"calls","confidence":"extracted","line":4}]}`
+"edges":[{"source":"a.go#F","target":"a.go#G","relation":"calls","confidence":"extracted","line":4,"more_lines":[6,9]}]}`
 
 // readCases are wiring.json texts, one per way a file can differ from what
 // Write produces. Read must treat each exactly as encoding/json does.
@@ -91,6 +91,8 @@ var readCases = map[string]string{
 	"null lists":        `{"meta":null,"nodes":null,"edges":null}`,
 	"null values":       `{"nodes":[{"id":null,"exported":null,"signature":null,"chars":null,"crux":null,"variadic":null}],"edges":[{"source":null,"line":null}]}`,
 	"escapes":           `{"nodes":[{"id":"a\"b","name":"é\n\t\\","summary":"😀"}],"edges":[{"source":"a\"b","target":"a"b"}]}`,
+	"null lines":        `{"edges":[{"more_lines":null},{"more_lines":[]},{"more_lines":[3,null]}]}`,
+	"text lines":        `{"edges":[{"more_lines":[3,"4"]}]}`,
 	"negative line":     `{"edges":[{"line":-3}]}`,
 	"negative zero":     `{"edges":[{"line":-0}]}`,
 	"edges before meta": `{"edges":[{"source":"a"}],"nodes":[{"id":"a"}],"meta":{"nodeCount":1}}`,

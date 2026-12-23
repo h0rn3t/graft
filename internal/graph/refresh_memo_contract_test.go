@@ -111,7 +111,7 @@ func TestRefreshMemoWrittenContract(t *testing.T) {
 	}
 	memo.Wait()
 	wiring, err := Read(WiringPath(outDir))
-	if err != nil || !slices.Contains(wiring.Edges, lsp) {
+	if err != nil || !containsEdge(wiring.Edges, lsp) {
 		t.Errorf("Read(%q) after the memo refresh = (edges %v, %v), want the other writer's %v kept", WiringPath(outDir), wiring.Edges, err, lsp)
 	}
 }

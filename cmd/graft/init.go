@@ -176,6 +176,9 @@ func wireTarget(repo string, ids []string, plan []hosts.HostPlan, env hosts.Env,
 			writeDiagnostic(stderr, "✓ removed legacy Node shim %s\n", shim)
 		}
 		writeDiagnostic(stderr, "✓ wrote %s\n", result.Skill)
+		if result.Instructions.Path != "" {
+			writeDiagnostic(stderr, "✓ claude: %s (%s)\n", result.Instructions.Path, result.Instructions.Action)
+		}
 		switch result.MCP.Action {
 		case hosts.ActionUnparseable:
 			writeDiagnostic(stderr, "⚠ .mcp.json: %s left unchanged (not valid JSON) — add the graft server manually\n", result.MCP.Path)

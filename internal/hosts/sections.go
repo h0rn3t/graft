@@ -18,12 +18,16 @@ type Markers struct {
 var (
 	// GraftMarkers fence the instruction block.
 	GraftMarkers = Markers{Start: "<!-- graft:start -->", End: "<!-- graft:end -->"}
+	// ClaudeMarkers fence graft's line in CLAUDE.md. They differ from
+	// GraftMarkers because CLAUDE.md may be a link to AGENTS.md, which then
+	// holds both blocks.
+	ClaudeMarkers = Markers{Start: "<!-- graft:claude:start -->", End: "<!-- graft:claude:end -->"}
 	// BrainMarkers fence the rules block that the removed Trail Brain
 	// integration used to write. Graft never writes it any more; uninstall
 	// still strips it so earlier users can clean up their files.
 	BrainMarkers = Markers{Start: "<!-- graft:brain:start -->", End: "<!-- graft:brain:end -->"}
 	// AllMarkers lists every region graft may own, or once owned, in a user file.
-	AllMarkers = []Markers{GraftMarkers, BrainMarkers}
+	AllMarkers = []Markers{GraftMarkers, ClaudeMarkers, BrainMarkers}
 )
 
 // UpsertAction is what a section upsert did.

@@ -23,6 +23,10 @@ var (
 	graftAllowEntry = regexp.MustCompile(`^Bash\((?:graft|npx graft|graft-dev|node dist/cli\.js)(?::|\))`)
 )
 
+// claudeInstruction is graft's line in CLAUDE.md, which every session loads;
+// the skill card holds the rest.
+const claudeInstruction = "This repo is indexed by graft: before grepping or reading source files, use its MCP tools (`graft_find_code`, `graft_read_symbol`, `graft_find_all`, `graft_trace_calls`) or the CLI (`graft ask`, `graft read`, `graft grep`, `graft callers`)."
+
 // ClaudeTargets lists the repo-level Claude Code files.
 func ClaudeTargets(repo string) []PlannedWrite {
 	target := func(path, what string, kind WriteKind) PlannedWrite {
@@ -32,6 +36,7 @@ func ClaudeTargets(repo string) []PlannedWrite {
 		target(filepath.Join(repo, ".claude", "settings.json"), "graft statusline + hook blocks", WriteClaude),
 		target(filepath.Join(repo, ".claude", "skills", "graft", "SKILL.md"), "graft skill", WriteClaude),
 		target(filepath.Join(repo, ".mcp.json"), "mcpServers.graft", WriteMCP),
+		target(filepath.Join(repo, "CLAUDE.md"), "fenced graft line", WriteInstruction),
 	}
 }
 
@@ -291,17 +296,20 @@ func MergeGraftSettings(existing *jsonjs.Object, statusline bool) (*jsonjs.Objec
 type ClaudeInitResult struct {
 	SettingsPath string
 	// Shims are the legacy Node shims init deleted.
-	Shims    []string
-	Skill    string
-	MCP      ConfigWrite
-	Global   []ConfigWrite
-	Warnings []string
+	Shims []string
+	Skill string
+	MCP   ConfigWrite
+	// Instructions is the write of CLAUDE.md; zero when it failed, which a
+	// warning reports.
+	Instructions ConfigWrite
+	Global       []ConfigWrite
+	Warnings     []string
 }
 
 // RunClaudeInit writes the repo's Claude Code layer, plus the user-level copy
 // under home unless global is false. Each file is written only when its
 // content changes. A settings file that cannot be read or is not a JSON object
-// is left alone with a warning.
+// is left alone with a warning, as is a CLAUDE.md that cannot be edited.
 func RunClaudeInit(repo string, env Env, statusline, global bool) (ClaudeInitResult, error) {
 	f := openFiles(repo, env.Home)
 	defer f.close()
@@ -338,6 +346,13 @@ func RunClaudeInit(repo string, env Env, statusline, global bool) (ClaudeInitRes
 	}
 	if result.MCP, err = f.mergeJSONKey("claude", mcpPath, "mcpServers", env.Launch.object()); err != nil {
 		return ClaudeInitResult{}, err
+	}
+	// The line is advice: a CLAUDE.md graft cannot edit keeps the rest wired.
+	instructions := targets[3].Path
+	if action, err := f.upsertSection(instructions, claudeInstruction, ClaudeMarkers); err != nil {
+		result.Warnings = append(result.Warnings, "Could not update "+instructions+" ("+err.Error()+") — graft's line was not added.")
+	} else {
+		result.Instructions = ConfigWrite{ID: "claude", Path: instructions, Action: WriteAction(action)}
 	}
 	if global {
 		writes, warnings, err := f.installClaudeGlobal(env)

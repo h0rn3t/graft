@@ -124,7 +124,7 @@ func TestRunLSPPassContract(t *testing.T) {
 			if pass.Kept != tc.wantKept || pass.Skipped != tc.wantSkipped {
 				t.Errorf("RunLSPPass(%#v) = (Kept %t, Skipped %t), want (%t, %t)", tc.options, pass.Kept, pass.Skipped, tc.wantKept, tc.wantSkipped)
 			}
-			if got := slices.Contains(rebuilt.Graph.Edges, lspEdge); got != tc.wantEdge {
+			if got := containsEdge(rebuilt.Graph.Edges, lspEdge); got != tc.wantEdge {
 				t.Errorf("RunLSPPass(%#v) kept the language-server edge = %t, want %t", tc.options, got, tc.wantEdge)
 			}
 			if rebuilt.Graph.Meta.EdgeCount != len(rebuilt.Graph.Edges) {

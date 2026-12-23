@@ -77,11 +77,7 @@ func TestBuildGraphRustContract(t *testing.T) {
 		t.Errorf("BuildGraph(%q, %#v) coverage = (parsed %d, unsupported %v, errors %v, languages %v), want complete Rust graph", root, opts, first.Parsed, first.Unsupported, first.Errors, first.Graph.Meta.Languages)
 	}
 	wantCall := EdgeV1{Source: "lib.rs#run", Target: "lib.rs#helper", Relation: "calls", Confidence: "extracted", Line: 2}
-	found := false
-	for _, edge := range first.Graph.Edges {
-		found = found || edge == wantCall
-	}
-	if !found {
+	if !containsEdge(first.Graph.Edges, wantCall) {
 		t.Errorf("BuildGraph(%q, %#v) edges = %#v, want %#v", root, opts, first.Graph.Edges, wantCall)
 	}
 	second, err := BuildGraph(root, opts)

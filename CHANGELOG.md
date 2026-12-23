@@ -5,6 +5,24 @@
 ### Added
 
 - **Printing a large indexed file whole is held back in Claude Code.** A new `PreToolUse` hook denies `cat`, `nl`, `bat` or `less` on an indexed file of 8 KB or more and names the graft calls that return its signatures and single definitions. Sending the same command again runs it. Searches, line ranges and commands with a pipe or redirection run as before. Rerun `graft init` in a repository to add the hook at once; otherwise the next graft version adds it.
+- `graft read src/app.go:20-60` and MCP `graft_read_symbol` read a line range of an indexed file, alone or together with symbols in one call.
+- MCP `graft_find_all` takes `source: false` to list only the matching lines. By default it still adds the definitions around few hits.
+- `graft init` adds one marker-fenced line to `CLAUDE.md`, creating the file if needed, that tells Claude Code to use graft before grepping or reading source. The rest of the file is kept, and `graft uninstall` removes the line. Repositories already wired for Claude Code get it with the next graft version.
+
+### Changed
+
+- **Grammar updates.** tree-sitter-go is now 0.25.0, tree-sitter-rust 0.24.2 and tree-sitter-c 0.24.0, on the ABI 15 runtime. Go files with syntax the grammar does not know keep more of their definitions. `go-tree-sitter` is pinned to an upstream commit, since its `v0.25.0` tag was deleted; tree-sitter-c stays below 0.24.1, which requires a runtime version that was never tagged.
+- The MCP server uses go-sdk 1.9.1.
+- `graft callers` and MCP `graft_trace_calls` name every line a caller uses the symbol on, not only the first; JSON adds `moreLines`. Existing graphs rebuild once.
+- A single `graft read` or MCP `graft_read_symbol` now returns callee signatures by default instead of their bodies. Pass `--callees source` or `include_callees: "source"` for the bodies.
+- `graft grep` text names each file and symbol once and no longer prints the pattern, symbol kind, span and in-edge count. Groups keep their ranking, and `--json` is unchanged.
+- Text output of `graft read` shows the first 12 characters of `sourceHash`; `--json` keeps the whole hash.
+
+### Fixed
+
+- **`graft callers` no longer misses Go calls inside `new(<expression>)`.** Calls in `new(f(x))`, which Go 1.26 allows, are edges with their lines, and `graft routes` finds a route registered there. Existing graphs rebuild once.
+- Go calls with explicit type arguments, `g[int](x)` and `g[*T](x, y)`, are call edges; they were read as type conversions or left out.
+- When a Go file still holds code graft cannot parse, the callers of a function called there are a `lower bound` that says so, not `exact`; `--json` carries the count as `unparsed`.
 
 ## 0.8.4 - 2026-12-23
 

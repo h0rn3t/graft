@@ -195,3 +195,36 @@ func TestMCPTraceCallsTo(t *testing.T) {
 		t.Errorf("mcpCall(graft_trace_calls, NewStor) = %#v, want an unknown-symbol answer suggesting NewStore", got)
 	}
 }
+
+// TestCallersOfUnparsedGoCall checks every caller answer for a call the
+// grammar loses: it reads the argument of a shadowed make as a type.
+func TestCallersOfUnparsedGoCall(t *testing.T) {
+	root := t.TempDir()
+	writeCheckSource(t, root, "go.mod", "module example.com/app\n")
+	writeCheckSource(t, root, "app.go", "package app\n\nfunc f(n int) int { return n }\n\nfunc g(n int) int { return n }\n\n"+
+		"func run(make func(int) int) int {\n\treturn make(f(3)) + g(1)\n}\n")
+	var stdout, stderr bytes.Buffer
+	if status := run([]string{"build", root, "--no-lsp"}, &stdout, &stderr); status != 0 {
+		t.Fatalf("run(build %q) status = %d, want 0; stderr = %q", root, status, stderr.String())
+	}
+	const reason = "  lower bound: 1 call of f in Go code graft could not parse\n"
+	for _, tt := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"callers", "f", root}, reason},
+		{[]string{"callers", "g", root}, "  exact: no unresolved use names it\n"},
+		{[]string{"callers", "f", root, "--json"}, "\"bound\": {\n        \"kind\": \"lower-bound\",\n        \"unparsed\": 1\n      }"},
+		{[]string{"callers", "g", root, "--json"}, "\"bound\": {\n        \"kind\": \"exact\"\n      }"},
+	} {
+		stdout.Reset()
+		stderr.Reset()
+		if status := run(tt.args, &stdout, &stderr); status != 0 || !strings.Contains(stdout.String(), tt.want) {
+			t.Errorf("run(%v) = %d, %q, want it to contain %q; stderr = %q", tt.args, status, stdout.String(), tt.want, stderr.String())
+		}
+	}
+	got := mcpCall(t.Context(), root, filepath.Join(root, "graft"), "", "graft_trace_calls", map[string]any{"symbol": "f"})
+	if got.isError || !strings.Contains(got.text, reason) {
+		t.Errorf("mcpCall(graft_trace_calls, f) = %#v, want it to contain %q", got, reason)
+	}
+}

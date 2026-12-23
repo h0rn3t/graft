@@ -132,6 +132,7 @@ var mcpTools = []mcpToolDefinition{
 				"in":          map[string]any{"type": "string", "description": "only files under this path prefix, e.g. server/src"},
 				"ignore_case": map[string]any{"type": "boolean", "description": "case-insensitive match"},
 				"fixed":       map[string]any{"type": "boolean", "description": "treat pattern as a literal string, not a regex"},
+				"source":      map[string]any{"type": "boolean", "description": "default true inlines the definitions around few hits; false lists matching lines only, far fewer tokens"},
 			},
 			"required": []string{"pattern"},
 		},
@@ -151,11 +152,11 @@ var mcpTools = []mcpToolDefinition{
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"symbol":          map[string]any{"type": "string", "description": "exact name, node ID or path::name (child prefix in a workspace)"},
+				"symbol":          map[string]any{"type": "string", "description": "exact name, node ID, path::name or path:20-60 for lines (child prefix in a workspace)"},
 				"also":            mcpAlsoSchema,
 				"seen":            mcpSeenSchema,
 				"history":         map[string]any{"type": "string", "maxLength": 64, "description": "Start with new, then pass the latest history handle to skip retained source. Restart after compaction. Excludes seen."},
-				"include_callees": map[string]any{"type": "string", "enum": []string{"none", "signatures", "auto", "source"}, "description": "single reads only, default source; auto limits helper bodies to 25%"},
+				"include_callees": map[string]any{"type": "string", "enum": []string{"none", "signatures", "auto", "source"}, "description": "single reads only, default signatures; auto limits helper bodies to 25%"},
 				"budget":          mcpBudgetSchema,
 			},
 			"required": []string{"symbol"},
@@ -877,8 +878,10 @@ func mcpFindAll(root, contextDir, dirOverride string, args map[string]any, cache
 	if fitted.Truncated.Hits > 0 {
 		budget = mcpGrepBudget // hits past the cap make no narrow search
 	}
-	if inlined := inlineGrepSource(root, fitted, budget); inlined != "" {
-		text = scopeNote + inlined
+	if args["source"] != false {
+		if inlined := inlineGrepSource(root, fitted, budget); inlined != "" {
+			text = scopeNote + inlined
+		}
 	}
 	if note := grepRemainderNote(result, fitted); note != "" {
 		text += note + "\n"

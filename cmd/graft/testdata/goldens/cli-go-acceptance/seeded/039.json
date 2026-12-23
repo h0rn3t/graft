@@ -11,7 +11,7 @@
   },
   "inputs": {},
   "status": 0,
-  "stdout": "\"lexicalAnchorOrder\" — 2 hits in 2 symbols across 1 files (searched 90 indexed files)\n\nlexicalAnchorOrder · function · src/ask/file-rank.ts:L111-L123 · 1 in-edges\n  L111: function lexicalAnchorOrder(\n\nrankFilesBounded · function · src/ask/file-rank.ts:L138-L246 · 1 in-edges\n  L159: donors.sort((a, b) => lexicalAnchorOrder(a, b, queryWeights));\n",
+  "stdout": "2 hits in 1 file\nsrc/ask/file-rank.ts\n  L111: function lexicalAnchorOrder(\n rankFilesBounded\n  L159: donors.sort((a, b) => lexicalAnchorOrder(a, b, queryWeights));\n",
   "stderr": "",
   "files": {}
 }

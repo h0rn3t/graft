@@ -115,7 +115,7 @@ func (scan *routeScan) parse(lang language) error {
 	if err := parser.SetLanguage(grammars[lang]()); err != nil {
 		return err
 	}
-	tree := parser.Parse(scan.source, nil)
+	tree := parseTree(parser, lang, scan.source)
 	defer tree.Close()
 	scan.visit(tree.RootNode(), lang, "")
 	return nil

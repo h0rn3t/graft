@@ -59,6 +59,9 @@ type EdgeV1 struct {
 	// use or import the edge stands for. It is zero for an edge no single
 	// line states: contains, or an implements the resolver derived.
 	Line int `json:"line,omitzero"`
+	// MoreLines are the other lines the edge stands for, in order: the
+	// source calls or uses the target on each.
+	MoreLines []int `json:"more_lines,omitempty"`
 }
 
 // ScopeV1 describes a ranking scope discovered below the graph root.
@@ -94,6 +97,8 @@ type UnresolvedName struct {
 	Untyped int `json:"untyped,omitzero"`
 	// Ambiguous is a use of name that matched several definitions.
 	Ambiguous int `json:"ambiguous,omitzero"`
+	// Unparsed is a call of name in Go code the grammar could not parse.
+	Unparsed int `json:"unparsed,omitzero"`
 }
 
 // GraphMeta contains the version and aggregate values stored with a graph.

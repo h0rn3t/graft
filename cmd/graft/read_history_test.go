@@ -31,7 +31,7 @@ func TestReadHistory(t *testing.T) {
 		}
 		return match[1]
 	}
-	start := read(map[string]any{"symbol": "Beta", "history": "new"})
+	start := read(map[string]any{"symbol": "Beta", "history": "new", "include_callees": "source"})
 	if !strings.Contains(start, "return 42") {
 		t.Fatal(start)
 	}

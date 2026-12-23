@@ -13,7 +13,7 @@
   },
   "inputs": {},
   "status": 0,
-  "stdout": "\"cardSpanStart\" — 3 hits in 3 symbols across 1 files (searched 56 indexed files)\n\nWriteCards · function · internal/graph/cards.go:L41-L143 · 3 in-edges\n  L94: return cmp.Or(cmp.Compare(cardSpanStart(a.Span), cardSpanStart(b.Span)), compare(a.Name, b.Name))\n\ncardSpanStart · function · internal/graph/cards.go:L158-L165 · 2 in-edges\n  L158: func cardSpanStart(span string) int {\n\nwriteCardCovers · function · internal/graph/cards.go:L288-L365 · 1 in-edges\n  L298: return cmp.Or(cmp.Compare(cardSpanStart(a.Span), cardSpanStart(b.Span)), compare(a.Name, b.Name))\n",
+  "stdout": "3 hits in 1 file\ninternal/graph/cards.go\n WriteCards\n  L94: return cmp.Or(cmp.Compare(cardSpanStart(a.Span), cardSpanStart(b.Span)), compare(a.Name, b.Name))\n cardSpanStart\n  L158: func cardSpanStart(span string) int {\n writeCardCovers\n  L298: return cmp.Or(cmp.Compare(cardSpanStart(a.Span), cardSpanStart(b.Span)), compare(a.Name, b.Name))\n",
   "stderr": "",
   "files": {}
 }

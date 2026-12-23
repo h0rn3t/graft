@@ -30,7 +30,7 @@ func TestRetrievalTextOmitsSavingsNarrative(t *testing.T) {
 		{name: "map", args: []string{"map", root}, prefix: "repo map —"},
 		{name: "skeleton", args: []string{"skeleton", "src/cache.go", root}, prefix: "graft skeleton —"},
 		{name: "callers", args: []string{"callers", "QueryCache", root}, prefix: "QueryCache · function"},
-		{name: "grep", args: []string{"grep", "QueryCache", root}, prefix: `"QueryCache" —`},
+		{name: "grep", args: []string{"grep", "QueryCache", root}, prefix: "1 hit in 1 file\n"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer

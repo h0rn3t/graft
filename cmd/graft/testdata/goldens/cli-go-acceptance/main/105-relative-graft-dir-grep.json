@@ -9,7 +9,7 @@
   },
   "inputs": {},
   "status": 0,
-  "stdout": "\"store\" — 5 hits in 5 symbols across 4 files (searched 17 indexed files)\n\nopenStore · function · src/store.ts:L7-L7 · 3 in-edges\n  L7: export function openStore(): Store { const store = new Store(); store.put('a', 'b'); return store; }\n\nsrc/app.tsx (module level) · 0 in-edges\n  L1: import { openStore } from './store';\n\nsrc/store_util.ts (module level) · 0 in-edges\n  L1: import { openStore } from './store';\n\nstoreKeys · function · src/store_util.ts:L2-L2 · 0 in-edges\n  L2: export function storeKeys(): string[] { return [openStore().get('k')]; }\n\nsrc/store.test.ts (module level) · 0 in-edges\n  L1: import { openStore } from './store';\n",
+  "stdout": "5 hits in 4 files\nsrc/store.ts\n  L7: export function openStore(): Store { const store = new Store(); store.put('a', 'b'); return store; }\nsrc/app.tsx\n  L1: import { openStore } from './store';\nsrc/store_util.ts\n (module level)\n  L1: import { openStore } from './store';\n storeKeys\n  L2: export function storeKeys(): string[] { return [openStore().get('k')]; }\nsrc/store.test.ts\n  L1: import { openStore } from './store';\n",
   "stderr": "",
   "files": {},
   "checkFiles": false

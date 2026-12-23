@@ -43,8 +43,8 @@ func hookSearchNudge(input hookInput, root, host string) string {
 		return ""
 	}
 	return fmt.Sprintf("[graft] That search ran over code graft has indexed. Next time call graft_find_all %s (CLI: graft grep): "+
-		"the same regex over every indexed file, each hit grouped by its enclosing symbol with file:line and ranked by coupling, "+
-		"in fewer tokens than raw grep output. For how or where something works, use graft_find_code; for who calls a symbol, "+
+		"the same regex over every indexed file, each hit under its enclosing symbol. By default it adds the definitions around few hits, "+
+		"which saves the next read; source: false lists only the matching lines. For how or where something works, use graft_find_code; for who calls a symbol, "+
 		"graft_trace_calls. Raw grep stays right for files graft does not index.", args)
 }
 

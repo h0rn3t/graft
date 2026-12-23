@@ -13,7 +13,7 @@
     ]
   },
   "status": 0,
-  "stdout": "\"parse_line\" — 1 hits in 1 symbols across 1 files (searched 17 indexed files)\n\nrun · function · rust/lib.rs:L2-L2 · 0 in-edges\n  L2: pub fn run() -> i32 { parse::parse_line() }\n",
+  "stdout": "1 hit in 1 file\nrust/lib.rs\n  L2: pub fn run() -> i32 { parse::parse_line() }\n",
   "stderr": "[graft] refreshed the graph (1 file changed) before answering\n",
   "files": {
     "repo/cmd/server/main.go": "package main\n\nimport \"example.com/fixture/pkg/queue\"\n\nfunc main() { queue.New().Push(1) }\n",

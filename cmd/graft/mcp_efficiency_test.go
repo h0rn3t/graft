@@ -176,7 +176,7 @@ func TestMCPIndependentReaders(t *testing.T) {
 	var group sync.WaitGroup
 	for i := range 8 {
 		group.Go(func() {
-			args := map[string]any{"symbol": "Beta"}
+			args := map[string]any{"symbol": "Beta", "include_callees": "source"}
 			reuse := i%2 == 0
 			if reuse {
 				args["seen"] = []any{match[1]}

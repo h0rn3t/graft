@@ -30,6 +30,8 @@ type EdgeHit struct {
 	// Line is the edge's line in its source's file: the caller's for an
 	// incoming edge, the walked symbol's for an outgoing one; zero if unknown.
 	Line int
+	// MoreLines are the edge's other lines in that file, in order.
+	MoreLines []int
 }
 
 // ResolveSymbol finds all graph nodes matching query and applies an optional path prefix.
@@ -88,6 +90,7 @@ func CallersOf(graph GraphV1, symbol NodeV1) []EdgeHit {
 			Confidence: edge.Confidence,
 			Depth:      1,
 			Line:       edge.Line,
+			MoreLines:  edge.MoreLines,
 		})
 	}
 	return hits
@@ -108,6 +111,7 @@ func CalleesOf(graph GraphV1, symbol NodeV1) []EdgeHit {
 			Confidence: edge.Confidence,
 			Depth:      1,
 			Line:       edge.Line,
+			MoreLines:  edge.MoreLines,
 		})
 	}
 	return hits
@@ -138,7 +142,7 @@ func ImpactOfMany(graph GraphV1, seeds []NodeV1, maxDepth int, directions ...Dir
 		if direction == DirectionIn {
 			key, other = edge.Target, edge.Source
 		}
-		adjacency[key] = append(adjacency[key], walkEntry{other: other, relation: edge.Relation, confidence: edge.Confidence, line: edge.Line})
+		adjacency[key] = append(adjacency[key], walkEntry{other: other, relation: edge.Relation, confidence: edge.Confidence, line: edge.Line, moreLines: edge.MoreLines})
 	}
 
 	visited := make(map[string]bool, len(seeds))
@@ -166,6 +170,7 @@ func ImpactOfMany(graph GraphV1, seeds []NodeV1, maxDepth int, directions ...Dir
 					Confidence: entry.confidence,
 					Depth:      depth,
 					Line:       entry.line,
+					MoreLines:  entry.moreLines,
 				})
 				next = append(next, entry.other)
 			}
@@ -206,6 +211,7 @@ type walkEntry struct {
 	relation   Relation
 	confidence Confidence
 	line       int
+	moreLines  []int
 }
 
 func nodeIndex(graph GraphV1) map[string]*NodeV1 {
@@ -304,6 +310,9 @@ type CallerBound struct {
 	Untyped int
 	// Ambiguous counts the uses of its name that matched several definitions.
 	Ambiguous int
+	// Unparsed counts the calls of its name in Go code the grammar could not
+	// parse, which are no edges.
+	Unparsed int
 	// Dispatch lists what a call may reach the method through instead: the
 	// interface methods it implements, or the types its class extends or
 	// implements.
@@ -315,7 +324,7 @@ type CallerBound struct {
 
 // Exact reports whether nothing bounds the callers.
 func (bound CallerBound) Exact() bool {
-	return bound.Untyped == 0 && bound.Ambiguous == 0 && len(bound.Dispatch) == 0 && bound.Values == 0
+	return bound.Untyped == 0 && bound.Ambiguous == 0 && bound.Unparsed == 0 && len(bound.Dispatch) == 0 && bound.Values == 0
 }
 
 // CallerBoundOf bounds the callers of a function, method or field; ok is
@@ -330,6 +339,7 @@ func CallerBoundOf(graph GraphV1, symbol NodeV1) (bound CallerBound, ok bool) {
 	}
 	goFile := strings.HasSuffix(symbol.Path, ".go")
 	counts := graph.Meta.UnresolvedNames[symbol.Name]
+	bound.Unparsed = counts.Unparsed
 	// A Go function is named bare or through its package, never through a
 	// receiver; elsewhere `module.f()` may be one.
 	if symbol.Kind != "function" || !goFile {

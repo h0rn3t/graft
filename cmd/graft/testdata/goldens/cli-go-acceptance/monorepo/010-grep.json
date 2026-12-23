@@ -7,7 +7,7 @@
   "env": {},
   "inputs": {},
   "status": 0,
-  "stdout": "\"storeGet3\" — 3 hits in 3 symbols across 2 files (searched 4 indexed files)\n\nstoreGet3 · function · packages/core/src/store.ts:L4-L4 · 1 in-edges\n  L4: export function storeGet3(key: string) { return key + '3'; }\n\npackages/ui/src/view.ts (module level) · 0 in-edges\n  L7: import { storeGet3 } from '../../core/src/store';\n\nrenderStore3 · function · packages/ui/src/view.ts:L8-L8 · 0 in-edges\n  L8: export function renderStore3() { return storeGet3('x'); }\n",
+  "stdout": "3 hits in 2 files\npackages/core/src/store.ts\n  L4: export function storeGet3(key: string) { return key + '3'; }\npackages/ui/src/view.ts\n (module level)\n  L7: import { storeGet3 } from '../../core/src/store';\n renderStore3\n  L8: export function renderStore3() { return storeGet3('x'); }\n",
   "stderr": "",
   "files": {},
   "checkFiles": false

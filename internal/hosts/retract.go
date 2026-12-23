@@ -493,13 +493,14 @@ func (f *files) retractTargets(repo string, env Env, opts RetractOptions) []retr
 
 func (f *files) addClaudeTargets(list *targetList, repo string) {
 	claude := ClaudeTargets(repo)
-	settings, skill, mcp := claude[0].Path, claude[1].Path, claude[2].Path
+	settings, skill, mcp, instructions := claude[0].Path, claude[1].Path, claude[2].Path, claude[3].Path
 	list.add("claude", settings, "statusline + hooks + allowlist + footer regex", ScopeRepo, func(apply bool) (RetractAction, error) { return f.stripClaudeSettings(settings, apply) })
 	for _, shim := range legacyClaudeShims(repo) {
 		list.add("claude", shim, "legacy Node shim", ScopeRepo, func(apply bool) (RetractAction, error) { return f.retractLegacyShim(shim, apply) })
 	}
 	list.add("claude", skill, "graft skill", ScopeRepo, func(apply bool) (RetractAction, error) { return f.removeFile(skill, apply) })
 	list.add("claude", mcp, "mcpServers.graft", ScopeRepo, func(apply bool) (RetractAction, error) { return f.removeJSONKey(mcp, "mcpServers", apply) })
+	list.add("claude", instructions, "fenced graft line", ScopeRepo, func(apply bool) (RetractAction, error) { return f.stripSection(instructions, apply) })
 }
 
 func (f *files) addGlobalTargets(list *targetList, home string, exclude func(string) bool) {

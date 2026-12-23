@@ -222,7 +222,7 @@ func extractSource(rel, source string) (extractResult, error) {
 		return extractResult{}, fmt.Errorf("set %s grammar: %w", label, err)
 	}
 	sourceBytes := []byte(source)
-	tree := parser.Parse(sourceBytes, nil)
+	tree := parseTree(parser, lang, sourceBytes)
 	if tree == nil {
 		return extractResult{}, fmt.Errorf("parse %q: tree-sitter returned no tree", rel)
 	}
@@ -246,8 +246,26 @@ func extractSource(rel, source string) (extractResult, error) {
 	x.bindings = collectBindings(root, lang, sourceBytes, x.goPackages)
 	ctx := walkCtx{rel: rel, lang: lang, parentID: rel, imported: x.collectImportedSymbols(root)}
 	x.walkNamedChildren(namedChildren(root), ctx)
+	if lang == langGo && root.HasError() {
+		x.edges = append(x.edges, goLostCalls(rel, sourceBytes, x.edges)...)
+	}
 	x.nodes[0].BodyText = new(fileResidual(source, slices.DeleteFunc(slices.Clone(x.nodes[1:]), func(node NodeV1) bool { return askValueKind(node.Kind) })))
 	return extractResult{language: label, nodes: x.nodes, rawEdges: x.edges}, nil
+}
+
+// parseTree parses source with parser, already set to lang's grammar. Offsets
+// in the tree are those of source, so text is read from source itself.
+func parseTree(parser *sitter.Parser, lang language, source []byte) *sitter.Tree {
+	tree := parser.Parse(source, nil)
+	if lang != langGo || tree == nil || !tree.RootNode().HasError() {
+		return tree
+	}
+	masked := maskGoNewExpressions(source)
+	if masked == nil {
+		return tree
+	}
+	tree.Close()
+	return parser.Parse(masked, nil)
 }
 
 // namedChildren lists a node's named children; a nil node has none.
@@ -344,8 +362,17 @@ func (x *extractor) walk(node *sitter.Node, ctx walkCtx) {
 		}
 		return
 	case slices.Contains(kinds, node.Kind()):
-		if callee, ok := x.calleeName(node, ctx.lang); ok {
+		callee, ok := x.calleeName(node, ctx.lang)
+		// `hooks[0](x)` calls an element of a local, not a function hooks.
+		if _, local := ctx.goLocals[callee.name]; local && !callee.viaMember && !sameNode(node.ChildByFieldName("function"), calledFunction(node)) {
+			ok = false
+		}
+		if ok {
 			x.edges = append(x.edges, x.callEdge(node, callee, ctx))
+		}
+	case ctx.lang == langGo && node.Kind() == "type_conversion_expression":
+		if edge, ok := x.goGenericCall(node, ctx); ok {
+			x.edges = append(x.edges, edge)
 		}
 	case ctx.lang == langGo && (node.Kind() == "const_spec" || node.Kind() == "var_spec") && ctx.parentID == ctx.rel:
 		x.goValueSpec(node, ctx)
@@ -390,7 +417,7 @@ func (x *extractor) callEdge(node *sitter.Node, callee callee, ctx walkCtx) rawE
 		edge.argCount = javaArgCount(node)
 	}
 	if ctx.lang == langGo && callee.viaMember {
-		x.goTypeOperand(&edge, node.ChildByFieldName("function").ChildByFieldName("operand"), ctx)
+		x.goTypeOperand(&edge, calledFunction(node).ChildByFieldName("operand"), ctx)
 	} else {
 		edge.recvType = x.bindings.resolveRecvType(callee.receiver, ctx)
 	}
@@ -558,7 +585,7 @@ func (x *extractor) calleeName(node *sitter.Node, lang language) (callee, bool) 
 	case langJava:
 		return x.javaCallee(node)
 	}
-	function := node.ChildByFieldName("function")
+	function := calledFunction(node)
 	if function == nil {
 		return callee{}, false
 	}
@@ -659,8 +686,21 @@ func trimOneQuote(text, quotes string) string {
 	return text
 }
 
+// calledFunction is the function a call names. The Go grammar reads some
+// instantiations, `g[*T](x, y)`, as a call of an element of g.
+func calledFunction(call *sitter.Node) *sitter.Node {
+	function := call.ChildByFieldName("function")
+	if function != nil && function.Kind() == "index_expression" {
+		return function.ChildByFieldName("operand")
+	}
+	return function
+}
+
 func isDirectCallee(node *sitter.Node, kinds []string) bool {
 	parent := node.Parent()
+	if parent != nil && parent.Kind() == "index_expression" && sameNode(parent.ChildByFieldName("operand"), node) {
+		node, parent = parent, parent.Parent()
+	}
 	if parent == nil || !slices.Contains(kinds, parent.Kind()) {
 		return false
 	}

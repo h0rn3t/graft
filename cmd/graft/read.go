@@ -10,7 +10,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/h0rn3t/Graft/internal/graph"
@@ -114,7 +116,7 @@ func runRead(opts callersOptions, stdout, stderr io.Writer) int {
 			return readMissStatus(opts)
 		}
 		result = fitted
-	} else if opts.calleeMode != "none" {
+	} else if opts.calleeMode = cmp.Or(opts.calleeMode, "signatures"); opts.calleeMode != "none" {
 		addReadCallees(root, workspace, match, &result, budget, diagnostics.String(), opts, sources)
 	}
 	if _, err := io.WriteString(stderr, diagnostics.String()); err != nil {
@@ -155,6 +157,9 @@ type readMatch struct {
 }
 
 func matchReadSelector(workspace graph.WorkspaceGraphs, selector string) []readMatch {
+	if match, ok := matchReadLines(workspace, selector); ok {
+		return []readMatch{match}
+	}
 	var matches []readMatch
 	for i, child := range workspace.Loaded {
 		prefix := ""
@@ -255,6 +260,45 @@ func resolveReadSelector(workspace graph.WorkspaceGraphs, selector string, budge
 		}
 	}
 	return readMatch{}, "", errors.New(message)
+}
+
+var readLinesPattern = regexp.MustCompile(`^(.+):L?(\d+)(?:-L?(\d+))?$`)
+
+// matchReadLines resolves path:20-60, or path:20 for one line, to those lines
+// of an indexed file, ending at its last line.
+func matchReadLines(workspace graph.WorkspaceGraphs, selector string) (readMatch, bool) {
+	parts := readLinesPattern.FindStringSubmatch(selector)
+	if parts == nil {
+		return readMatch{}, false
+	}
+	from, err := strconv.Atoi(parts[2])
+	if err != nil {
+		return readMatch{}, false
+	}
+	to, err := strconv.Atoi(cmp.Or(parts[3], parts[2]))
+	if err != nil || from < 1 || to < from {
+		return readMatch{}, false
+	}
+	file := strings.TrimPrefix(filepath.ToSlash(parts[1]), "./")
+	for i, child := range workspace.Loaded {
+		prefix := ""
+		if child.Name != "" {
+			prefix = child.Name + "/"
+		}
+		for _, node := range child.Graph.Nodes {
+			if node.Kind != "file" || file != prefix+node.Path {
+				continue
+			}
+			_, last, ok := spanLines(node.Span)
+			if !ok || from > last {
+				return readMatch{}, false
+			}
+			span := fmt.Sprintf("L%d-L%d", from, min(to, last))
+			lines := graph.NodeV1{ID: node.ID + ":" + span, Name: node.Name, Kind: "lines", Path: node.Path, Span: span}
+			return readMatch{lines, i, prefix + lines.ID}, true
+		}
+	}
+	return readMatch{}, false
 }
 
 func readExactSymbol(root string, workspace graph.WorkspaceGraphs, selector string, budget int, mcp bool, sources map[string]string) (readResult, error) {
@@ -397,6 +441,10 @@ func (result *readResult) useReference(opts callersOptions) {
 	}
 }
 
+// shortHash is enough of a hash to tell revisions apart in text output; JSON
+// keeps the whole one.
+func shortHash(hash string) string { return hash[:min(12, len(hash))] }
+
 func renderReadResult(result readResult, asJSON bool) string {
 	if asJSON {
 		data, _ := json.Marshal(result) // readResult contains only JSON-safe values.
@@ -410,7 +458,7 @@ func renderReadResult(result readResult, asJSON bool) string {
 	if result.Unchanged {
 		out.WriteString("unchanged; source already supplied\n")
 	} else {
-		fmt.Fprintf(&out, "sourceHash: %s\n", result.SourceHash)
+		fmt.Fprintf(&out, "sourceHash: %s\n", shortHash(result.SourceHash))
 	}
 	if result.Note != "" {
 		fmt.Fprintf(&out, "note: %s\n", result.Note)

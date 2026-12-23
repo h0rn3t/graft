@@ -138,6 +138,8 @@ func (r *graphReader) edgeMember(edge *EdgeV1, name jsontext.Value) (bit int, ok
 		return 1 << 3, r.sharedText((*string)(&edge.Confidence))
 	case `"line"`:
 		return 1 << 4, r.integer(&edge.Line)
+	case `"more_lines"`:
+		return 1 << 5, r.integers(&edge.MoreLines)
 	}
 	return 0, false
 }
@@ -279,6 +281,25 @@ func (r *graphReader) integer(dst *int) bool {
 	}
 	*dst = n
 	return true
+}
+
+// integers reads a list of whole numbers into *dst; null leaves it nil.
+func (r *graphReader) integers(dst *[]int) bool {
+	if r.dec.PeekKind() == 'n' {
+		return r.next('n')
+	}
+	if !r.next('[') {
+		return false
+	}
+	numbers := []int{}
+	for r.dec.PeekKind() == '0' {
+		numbers = append(numbers, 0)
+		if !r.integer(&numbers[len(numbers)-1]) {
+			return false
+		}
+	}
+	*dst = numbers
+	return r.next(']')
 }
 
 // boolean reads true or false into *dst; null leaves it as it is.

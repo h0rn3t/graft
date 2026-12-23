@@ -64,6 +64,7 @@ func TestRepoSymlinksNeverRedirectWrites(t *testing.T) {
 		{name: "mcp config", link: ".mcp.json"},
 		{name: "helpers directory", link: ".claude/helpers", dir: true},
 		{name: "fenced section file", link: "AGENTS.md"},
+		{name: "Claude instructions", link: "CLAUDE.md"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -344,6 +345,88 @@ func TestMergeGraftSettingsKeepsForeignShapes(t *testing.T) {
 	}
 	if _, ok := jsonjs.AsArray(mustGet(hooks, "PostToolUse")); !ok {
 		t.Errorf("MergeGraftSettings() hooks.PostToolUse = %v, want graft's blocks still added", mustGet(hooks, "PostToolUse"))
+	}
+}
+
+func TestClaudeInstructionLine(t *testing.T) {
+	const line = "<!-- graft:claude:start -->\n" + claudeInstruction + "\n<!-- graft:claude:end -->\n"
+	tests := []struct {
+		name, before, want, after string // after is what uninstall leaves; "" means no file
+	}{
+		{name: "no file", want: line},
+		{name: "user text", before: "# Rules\n", want: "# Rules\n\n" + line, after: "# Rules\n"},
+		{name: "older line", before: "# Rules\n\n<!-- graft:claude:start -->\nold\n<!-- graft:claude:end -->\n\nmore\n", want: "# Rules\n\n" + line + "\nmore\n", after: "# Rules\n\nmore\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := t.TempDir()
+			env := Env{Home: t.TempDir(), Launch: binLaunch}
+			path := filepath.Join(repo, "CLAUDE.md")
+			if tt.before != "" {
+				writeTestFile(t, path, tt.before)
+			}
+			for range 2 { // the second run changes nothing
+				result, err := RunClaudeInit(repo, env, true, false)
+				if err != nil || len(result.Warnings) != 0 {
+					t.Fatalf("RunClaudeInit() = warnings %q, error %v, want neither", result.Warnings, err)
+				}
+				if got := readTestFile(t, path); got != tt.want {
+					t.Errorf("RunClaudeInit() CLAUDE.md = %q, want %q", got, tt.want)
+				}
+			}
+			Retract(repo, env, RetractOptions{Apply: true})
+			if tt.after == "" {
+				if _, err := os.Stat(path); !os.IsNotExist(err) {
+					t.Errorf("Stat(CLAUDE.md) after Retract() error = %v, want it deleted", err)
+				}
+			} else if got := readTestFile(t, path); got != tt.after {
+				t.Errorf("Retract() CLAUDE.md = %q, want %q", got, tt.after)
+			}
+		})
+	}
+}
+
+// TestClaudeInstructionSharesLinkedFile checks a CLAUDE.md linked to AGENTS.md:
+// each host keeps its own block, whichever runs last.
+func TestClaudeInstructionSharesLinkedFile(t *testing.T) {
+	repo := t.TempDir()
+	env := Env{Home: t.TempDir(), Launch: binLaunch}
+	agents := filepath.Join(repo, "AGENTS.md")
+	writeTestFile(t, agents, "# Rules\n")
+	symlinkOrSkip(t, "AGENTS.md", filepath.Join(repo, "CLAUDE.md"))
+	var first string
+	for range 2 {
+		if _, err := RunClaudeInit(repo, env, true, false); err != nil {
+			t.Fatalf("RunClaudeInit() error = %v, want nil", err)
+		}
+		if _, err := RunHostsInit(repo, env, InitOptions{Agents: []string{"agents"}}); err != nil {
+			t.Fatalf("RunHostsInit() error = %v, want nil", err)
+		}
+		got := readTestFile(t, agents)
+		if strings.Count(got, claudeInstruction) != 1 || strings.Count(got, InstructionBody()) != 1 {
+			t.Errorf("init AGENTS.md = %q, want one block of each host", got)
+		}
+		if first != "" && got != first {
+			t.Errorf("init again AGENTS.md = %q, want %q", got, first)
+		}
+		first = got
+	}
+}
+
+func TestClaudeInstructionFailureIsAWarning(t *testing.T) {
+	repo := t.TempDir()
+	const broken = "# Rules\n<!-- graft:claude:start -->\nmine\n"
+	path := filepath.Join(repo, "CLAUDE.md")
+	writeTestFile(t, path, broken)
+	result, err := RunClaudeInit(repo, Env{Home: t.TempDir(), Launch: binLaunch}, true, false)
+	if err != nil || result.MCP.Action != ActionCreated {
+		t.Fatalf("RunClaudeInit() = MCP %q, error %v, want the rest wired", result.MCP.Action, err)
+	}
+	if len(result.Warnings) != 1 || !strings.Contains(result.Warnings[0], path) {
+		t.Errorf("RunClaudeInit() warnings = %q, want one naming %s", result.Warnings, path)
+	}
+	if got := readTestFile(t, path); got != broken {
+		t.Errorf("RunClaudeInit() CLAUDE.md = %q, want untouched %q", got, broken)
 	}
 }
 

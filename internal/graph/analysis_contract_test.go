@@ -222,6 +222,30 @@ func TestFindRoutesGoFrameworks(t *testing.T) {
 	}
 }
 
+func TestFindRoutesGoNewExpression(t *testing.T) {
+	root, graph := buildAnalysisRepo(t, map[string]string{
+		"go.mod": "module example.com/app\n",
+		"main.go": "package main\n\nimport \"net/http\"\n\n" +
+			"func main() {\n\tmux := http.NewServeMux()\n" +
+			"\tconfigure(new(limit(3)), mux.HandleFunc(\"GET /inside\", list))\n" + // 7
+			"\tserve(new(mux.HandleFunc(\"GET /nested\", list)))\n" +
+			"\tmux.HandleFunc(\"GET /after\", list)\n}\n\n" + // 9
+			"func list(w http.ResponseWriter, r *http.Request) {}\n",
+	})
+	routes, err := FindRoutes(graph, root, "")
+	if err != nil {
+		t.Fatalf("FindRoutes() error = %v, want nil", err)
+	}
+	got := make([]string, 0, len(routes))
+	for _, route := range routes {
+		got = append(got, fmt.Sprintf("%s %s :%d", route.Method, route.Path, route.Line))
+	}
+	want := []string{"GET /after :9", "GET /inside :7", "GET /nested :8"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("FindRoutes(routes near new(expression)) = %q, want %q", got, want)
+	}
+}
+
 func TestFindRoutes(t *testing.T) {
 	root, graph := buildAnalysisRepo(t, map[string]string{
 		"go.mod": "module example.com/app\n",

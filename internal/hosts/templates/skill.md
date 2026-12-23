@@ -30,7 +30,7 @@ behave the same.
 ## Where to start
 
 - You can already name the symbol: `read_symbol` it for the complete source,
-  current span and same-directory callees. Use `path::name` to disambiguate.
+  current span and callee signatures. Use `path::name` to disambiguate.
   For a file, use `file_api`.
 - Several known definitions on the CLI: `graft read first --also second`
   shares one budget.

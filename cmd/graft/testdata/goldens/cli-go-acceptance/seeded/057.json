@@ -12,7 +12,7 @@
   },
   "inputs": {},
   "status": 0,
-  "stdout": "\"matchingPaths\" — 2 hits in 2 symbols across 1 files (searched 90 indexed files)\n\nSkeleton · function · internal/graph/skeleton.go:L35-L74 · 2 in-edges\n  L39: paths := matchingPaths(wiring.Nodes, file)\n\nmatchingPaths · function · internal/graph/skeleton.go:L86-L94 · 1 in-edges\n  L86: func matchingPaths(nodes []NodeV1, file string) map[string]struct{} {\n",
+  "stdout": "2 hits in 1 file\ninternal/graph/skeleton.go\n Skeleton\n  L39: paths := matchingPaths(wiring.Nodes, file)\n matchingPaths\n  L86: func matchingPaths(nodes []NodeV1, file string) map[string]struct{} {\n",
   "stderr": "",
   "files": {}
 }

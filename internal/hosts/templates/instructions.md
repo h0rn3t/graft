@@ -15,8 +15,8 @@ uncommitted edits; there is no need to run `graft build` after editing.
 - `graft skeleton <file>`: a file's signatures and spans, ~10× cheaper than
   reading it.
 - `graft read <symbol>`: first choice for a known symbol; no preceding search
-  or skeleton call is needed. Returns the complete source plus its
-  same-directory callees. Use `path::name` or a node ID to disambiguate.
+  or skeleton call is needed. Returns the complete source plus the
+  signatures of its same-directory callees. Use `path::name` or a node ID to disambiguate.
   Collect related definitions together with repeated `--also <symbol>`.
   A definition over the budget comes back as an outline of its members or its
   head, with `⋮` lines naming what was left out: read those by name.

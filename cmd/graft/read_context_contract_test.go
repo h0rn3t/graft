@@ -117,7 +117,7 @@ func TestReadSymbolSelectorResolution(t *testing.T) {
 func TestReadSymbolIncludesDirectCallees(t *testing.T) {
 	root := t.TempDir()
 	writeReadContextFixture(t, root, false)
-	result, status, diagnostic := readContext(t, root, "Run")
+	result, status, diagnostic := readContext(t, root, "Run", "--callees", "source")
 	if status != 0 {
 		t.Fatalf("read(Run) = (%d, %q), want success", status, diagnostic)
 	}
@@ -133,14 +133,14 @@ func TestReadSymbolIncludesDirectCallees(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	if status := run([]string{"read", "Run", root}, &out, &bytes.Buffer{}); status != 0 ||
+	if status := run([]string{"read", "Run", root, "--callees", "source"}, &out, &bytes.Buffer{}); status != 0 ||
 		!strings.Contains(out.String(), "return 1") || !strings.Contains(out.String(), "helperB · function · pkg/helpers.go") {
 		t.Errorf("read(Run) text = %q, want inlined callees", out.String())
 	}
 
 	mcp := mcpCall(t.Context(), root, filepath.Join(root, "graft"), "", "graft_read_symbol", map[string]any{"symbol": "Run"})
-	if mcp.isError || !strings.Contains(mcp.text, "func Run") || !strings.Contains(mcp.text, "Direct callees in this directory") {
-		t.Errorf("mcpCall(read_symbol Run) = %+v, want the exact read with callees", mcp)
+	if mcp.isError || !strings.Contains(mcp.text, "func Run") || !strings.Contains(mcp.text, "Direct callees in this directory") || strings.Contains(mcp.text, "return 1") {
+		t.Errorf("mcpCall(read_symbol Run) = %+v, want the exact read with callee signatures and no bodies", mcp)
 	}
 
 	batch, status, diagnostic := readContext(t, root, "Run", "--also", "helperA")
@@ -152,7 +152,7 @@ func TestReadSymbolIncludesDirectCallees(t *testing.T) {
 func TestReadSymbolCalleesFollowBudgetAndFreshness(t *testing.T) {
 	root := t.TempDir()
 	writeReadContextFixture(t, root, true)
-	result, status, diagnostic := readContext(t, root, "Run", "--budget", "400")
+	result, status, diagnostic := readContext(t, root, "Run", "--callees", "source", "--budget", "400")
 	if status != 0 || len(result.Callees) != 2 {
 		t.Fatalf("read(Run, budget 400) = (%d, %+v, %q), want two callees", status, result, diagnostic)
 	}
@@ -160,7 +160,7 @@ func TestReadSymbolCalleesFollowBudgetAndFreshness(t *testing.T) {
 		t.Errorf("read(Run, budget 400) callees = %+v, want helperA inlined and helperB as a pointer", result.Callees)
 	}
 
-	plain, status, diagnostic := readContext(t, root, "Run", "--budget", "128")
+	plain, status, diagnostic := readContext(t, root, "Run", "--callees", "source", "--budget", "128")
 	if status != 0 || !strings.Contains(plain.Code, "func Run") {
 		t.Fatalf("read(Run, budget 128) = (%d, %+v, %q), want the definition", status, plain, diagnostic)
 	}
@@ -178,7 +178,7 @@ func TestReadSymbolCalleesFollowBudgetAndFreshness(t *testing.T) {
 	if err := os.WriteFile(path, bytes.Replace(data, []byte("return 1"), []byte("return 8"), 1), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	stale, status, diagnostic := readContext(t, root, "Run", "--no-refresh")
+	stale, status, diagnostic := readContext(t, root, "Run", "--callees", "source", "--no-refresh")
 	if status != 0 || len(stale.Callees) != 2 {
 		t.Fatalf("read(Run, stale helpers) = (%d, %+v, %q), want the definition with callee pointers", status, stale, diagnostic)
 	}

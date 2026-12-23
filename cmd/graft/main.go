@@ -100,6 +100,7 @@ type hitOutput struct {
 	Path       string           `json:"path,omitempty"`
 	Span       string           `json:"span,omitempty"`
 	Line       int              `json:"line,omitempty"`
+	MoreLines  []int            `json:"moreLines,omitempty"`
 }
 
 type matchOutput struct {
@@ -115,6 +116,7 @@ type boundOutput struct {
 	Kind      string   `json:"kind"`
 	Untyped   int      `json:"untyped,omitempty"`
 	Ambiguous int      `json:"ambiguous,omitempty"`
+	Unparsed  int      `json:"unparsed,omitempty"`
 	Dispatch  []string `json:"dispatch,omitempty"`
 	Values    int      `json:"values,omitempty"`
 }
@@ -572,7 +574,7 @@ func writeJSON(w, stderr io.Writer, query string, wiring graph.GraphV1, results 
 	for _, result := range results {
 		match := matchOutput{Symbol: symbolJSON(result.symbol), Hits: make([]hitOutput, 0, len(result.hits))}
 		if bound, ok := graph.CallerBoundOf(wiring, result.symbol); ok && direction == graph.DirectionIn {
-			match.Bound = &boundOutput{Kind: "exact", Untyped: bound.Untyped, Ambiguous: bound.Ambiguous, Dispatch: bound.Dispatch, Values: bound.Values}
+			match.Bound = &boundOutput{Kind: "exact", Untyped: bound.Untyped, Ambiguous: bound.Ambiguous, Unparsed: bound.Unparsed, Dispatch: bound.Dispatch, Values: bound.Values}
 			if !bound.Exact() {
 				match.Bound.Kind = "lower-bound"
 			}
@@ -678,6 +680,9 @@ func writeHuman(w io.Writer, root string, wiring graph.GraphV1, results []caller
 				}
 				if line, number, ok := quoteFor(root, mention, hit, lineFile, sources); ok {
 					fmt.Fprintf(&body, "      %d: %s\n", number, strings.TrimSpace(line))
+					if len(hit.MoreLines) > 0 {
+						fmt.Fprintf(&body, "      also at %s\n", lineList(hit.MoreLines))
+					}
 				}
 			}
 		}
@@ -695,7 +700,7 @@ func symbolJSON(node graph.NodeV1) symbolOutput {
 }
 
 func hitJSON(hit graph.EdgeHit) hitOutput {
-	output := hitOutput{ID: hit.ID, Relation: hit.Relation, Confidence: hit.Confidence, Depth: hit.Depth, Line: hit.Line}
+	output := hitOutput{ID: hit.ID, Relation: hit.Relation, Confidence: hit.Confidence, Depth: hit.Depth, Line: hit.Line, MoreLines: hit.MoreLines}
 	if hit.Node != nil {
 		output.Name = hit.Node.Name
 		output.Kind = hit.Node.Kind
@@ -766,6 +771,9 @@ func boundLine(wiring graph.GraphV1, symbol graph.NodeV1, direction graph.Direct
 	if bound.Ambiguous > 0 {
 		reasons = append(reasons, fmt.Sprintf("%d use%s of %s matching several definitions", bound.Ambiguous, pluralSuffix(bound.Ambiguous), symbol.Name))
 	}
+	if bound.Unparsed > 0 {
+		reasons = append(reasons, fmt.Sprintf("%d call%s of %s in Go code graft could not parse", bound.Unparsed, pluralSuffix(bound.Unparsed), symbol.Name))
+	}
 	if bound.Values > 0 {
 		reasons = append(reasons, fmt.Sprintf("named as a value %d×, and calls through the value are not traced", bound.Values))
 	}
@@ -784,25 +792,34 @@ func boundLine(wiring graph.GraphV1, symbol graph.NodeV1, direction graph.Direct
 }
 
 // edgeHitLine is one hit of a callers walk as the agent answers list it:
-// `calls ← name (path:span) at L12`. An incoming edge's line is in the caller
+// `calls ← name (path:span) at L12, L20`. An incoming edge's line is in the caller
 // shown; an outgoing one's is in the walked symbol, so it is named only for
 // the symbol's own edges, at depth one.
 func edgeHitLine(hit graph.EdgeHit, direction graph.Direction, depth int) string {
-	arrow, at := "←", " at L%d"
+	arrow, at := "←", " at "
 	if direction == graph.DirectionOut {
-		arrow, at = "→", " from L%d"
+		arrow, at = "→", " from "
 	}
 	label := fmt.Sprintf("%s (unresolved import)", hit.ID)
 	if hit.Node != nil {
 		label = fmt.Sprintf("%s (%s:%s)", hit.Node.Name, hit.Node.Path, hit.Node.Span)
 	}
 	if hit.Line > 0 && (direction == graph.DirectionIn || hit.Depth == 1) {
-		label += fmt.Sprintf(at, hit.Line)
+		label += at + lineList(append([]int{hit.Line}, hit.MoreLines...))
 	}
 	if depth > 1 {
 		label += fmt.Sprintf(" [depth %d]", hit.Depth)
 	}
 	return fmt.Sprintf("  %s %s %s", hit.Relation, arrow, label)
+}
+
+// lineList names lines as L12, L20.
+func lineList(lines []int) string {
+	names := make([]string, len(lines))
+	for i, line := range lines {
+		names[i] = fmt.Sprintf("L%d", line)
+	}
+	return strings.Join(names, ", ")
 }
 
 // quoteFor returns the line hit's edge stands on, read from lineFile, or for

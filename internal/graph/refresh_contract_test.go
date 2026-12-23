@@ -594,7 +594,7 @@ func TestEnsureFreshGraphKeepsLSPEdgesAndCards(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Read(%q) error = %v, want nil", WiringPath(outDir), err)
 			}
-			if !slices.Contains(wiring.Edges, unchangedCaller) || slices.Contains(wiring.Edges, editedCaller) {
+			if !containsEdge(wiring.Edges, unchangedCaller) || containsEdge(wiring.Edges, editedCaller) {
 				t.Errorf("EnsureFreshGraph(%q) edges = %v, want %v kept and %v dropped", root, wiring.Edges, unchangedCaller, editedCaller)
 			}
 			if wiring.Meta.EdgeCount != len(wiring.Edges) {

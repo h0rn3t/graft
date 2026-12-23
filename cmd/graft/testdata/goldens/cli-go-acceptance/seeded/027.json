@@ -12,7 +12,7 @@
   },
   "inputs": {},
   "status": 0,
-  "stdout": "\"SourceStat\" — 8 hits in 6 symbols across 3 files (searched 90 indexed files)\n\nlistSourceStats · function · src/graph/source-files.ts:L103-L120 · 2 in-edges\n  L103: export function listSourceStats(\n  L108: ): SourceStat[] {\n  L109: const out: SourceStat[] = [];\n\nbuildGraph · function · src/graph/build.ts:L151-L410 · 1 in-edges\n  L166: const files = listSourceStats(root, outDir, repoFiles);\n\nprobeDrift · function · src/graph/fingerprint.ts:L150-L196 · 1 in-edges\n  L158: for (const f of listSourceStats(root, outDir, undefined, onlyDirs)) {\n\nsrc/graph/build.ts (module level) · 0 in-edges\n  L35: import { filterByOnlyDirs, listSourceStats } from \"./source-files.js\";\n\nsrc/graph/fingerprint.ts (module level) · 0 in-edges\n  L27: import { listSourceStats } from \"./source-files.js\";\n\nSourceStat · interface · src/graph/source-files.ts:L87-L96 · 0 in-edges\n  L87: export interface SourceStat {\n",
+  "stdout": "8 hits in 3 files\nsrc/graph/source-files.ts\n listSourceStats\n  L103: export function listSourceStats(\n  L108: ): SourceStat[] {\n  L109: const out: SourceStat[] = [];\n SourceStat\n  L87: export interface SourceStat {\nsrc/graph/build.ts\n buildGraph\n  L166: const files = listSourceStats(root, outDir, repoFiles);\n (module level)\n  L35: import { filterByOnlyDirs, listSourceStats } from \"./source-files.js\";\nsrc/graph/fingerprint.ts\n probeDrift\n  L158: for (const f of listSourceStats(root, outDir, undefined, onlyDirs)) {\n (module level)\n  L27: import { listSourceStats } from \"./source-files.js\";\n",
   "stderr": "",
   "files": {}
 }

@@ -134,25 +134,43 @@ func writeGrepJSON(stdout, stderr io.Writer, result graph.GrepResult) int {
 	return 0
 }
 
+// formatGrepResult lists hits under their file and enclosing symbol, each
+// named once, in the order the groups are ranked. At the top of a file, a
+// symbol whose only hit is its own first line is left out: the line names it.
 func formatGrepResult(result graph.GrepResult) string {
-	head := grepHeader(result)
-	if note := grepTruncationNote(result); note != "" {
-		head += "\n" + note
+	var paths []string
+	byPath := make(map[string][]graph.GrepGroup)
+	for _, group := range result.Groups {
+		if _, seen := byPath[group.Path]; !seen {
+			paths = append(paths, group.Path)
+		}
+		byPath[group.Path] = append(byPath[group.Path], group)
 	}
 	var output strings.Builder
-	output.WriteString(head)
-	output.WriteString("\n\n")
-	for index, group := range result.Groups {
-		if index > 0 {
-			output.WriteByte('\n')
-		}
-		output.WriteString(grepGroupHeader(group))
-		for _, hit := range group.Hits {
-			fmt.Fprintf(&output, "\n  L%d: %s", hit.Line, hit.Text)
-		}
-		output.WriteByte('\n')
+	fmt.Fprintf(&output, "%d hit%s in %d file%s\n", result.TotalHits, pluralSuffix(result.TotalHits), len(paths), pluralSuffix(len(paths)))
+	if note := grepTruncationNote(result); note != "" {
+		output.WriteString(note + "\n")
 	}
-	return strings.TrimRight(output.String(), "\n") + "\n"
+	for _, path := range paths {
+		output.WriteString(path + "\n")
+		labelled := false
+		for _, group := range byPath[path] {
+			if group.Symbol != nil {
+				from, _, ok := spanLines(group.Symbol.Span)
+				if labelled || !ok || len(group.Hits) != 1 || group.Hits[0].Line != from {
+					output.WriteString(" " + group.Symbol.Name + "\n")
+					labelled = true
+				}
+			} else if len(byPath[path]) > 1 {
+				output.WriteString(" (module level)\n")
+				labelled = true
+			}
+			for _, hit := range group.Hits {
+				fmt.Fprintf(&output, "  L%d: %s\n", hit.Line, hit.Text)
+			}
+		}
+	}
+	return output.String()
 }
 
 // inlineGrepSource renders a narrow search with the source around its hits,

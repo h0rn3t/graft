@@ -2,6 +2,9 @@ package graph
 
 import (
 	"cmp"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"maps"
 	"path"
 	"regexp"
@@ -22,6 +25,108 @@ var goBuiltinFunctions = map[string]bool{
 	"append": true, "cap": true, "clear": true, "close": true, "complex": true, "copy": true, "delete": true,
 	"imag": true, "len": true, "make": true, "max": true, "min": true, "new": true, "panic": true,
 	"print": true, "println": true, "real": true, "recover": true,
+}
+
+// maskGoNewExpressions returns a copy of source in which each `new` called
+// with an expression reads `ne_`, an ordinary function of the same length: the
+// grammar takes the argument of `new` for a type and loses the calls in
+// `new(f(x))`. It returns nil when there is none, and for invalid Go.
+func maskGoNewExpressions(source []byte) []byte {
+	files := token.NewFileSet()
+	file, err := parser.ParseFile(files, "", source, parser.SkipObjectResolution)
+	if err != nil {
+		return nil
+	}
+	var masked []byte
+	ast.Inspect(file, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok || len(call.Args) != 1 || !goValueExpression(call.Args[0]) {
+			return true
+		}
+		if function, ok := call.Fun.(*ast.Ident); ok && function.Name == "new" {
+			if masked == nil {
+				masked = slices.Clone(source)
+			}
+			masked[files.File(function.Pos()).Offset(function.End())-1] = '_'
+		}
+		return true
+	})
+	return masked
+}
+
+// goValueExpression reports whether expression can only be a value. `x`,
+// `pkg.X`, `*x` and `x[y]` may also be a type and are none; `x[y].z` and
+// `x.y.z` may not.
+func goValueExpression(expression ast.Expr) bool {
+	switch e := expression.(type) {
+	case *ast.CallExpr, *ast.BinaryExpr, *ast.UnaryExpr, *ast.BasicLit, *ast.CompositeLit, *ast.FuncLit, *ast.SliceExpr, *ast.TypeAssertExpr:
+		return true
+	case *ast.ParenExpr:
+		return goValueExpression(e.X)
+	case *ast.StarExpr:
+		return goValueExpression(e.X)
+	case *ast.SelectorExpr:
+		_, name := e.X.(*ast.Ident)
+		return !name
+	case *ast.IndexExpr:
+		return goValueExpression(e.X) || goValueExpression(e.Index)
+	}
+	return false
+}
+
+// goLostCalls lists an "unparsed" intent for each call in source, a Go file
+// the grammar could not parse fully, that extraction gave no use: name is what
+// it calls. It links nothing; the resolver counts it by name. Invalid Go has
+// no reliable calls to compare with, and none is listed.
+func goLostCalls(rel string, source []byte, edges []rawEdge) []rawEdge {
+	files := token.NewFileSet()
+	file, err := parser.ParseFile(files, "", source, parser.SkipObjectResolution)
+	if err != nil {
+		return nil
+	}
+	type use struct {
+		name   string
+		line   int
+		member bool
+	}
+	uses := make(map[use]int)
+	for _, edge := range edges {
+		// A reference through a receiver binds its method or field as a call
+		// does; a bare one may bind only a variable or a type.
+		if edge.relation == "calls" || (edge.relation == "references" && edge.viaMember && edge.specifier == "") {
+			uses[use{edge.name, edge.line, edge.viaMember}]++
+		}
+	}
+	var lost []rawEdge
+	ast.Inspect(file, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		function := ast.Unparen(call.Fun)
+		switch generic := function.(type) {
+		case *ast.IndexExpr:
+			function = generic.X
+		case *ast.IndexListExpr:
+			function = generic.X
+		}
+		called := use{line: files.PositionFor(call.Pos(), false).Line}
+		switch function := function.(type) {
+		case *ast.Ident:
+			called.name = function.Name
+		case *ast.SelectorExpr:
+			called.name, called.member = function.Sel.Name, true
+		default:
+			return true
+		}
+		if uses[called] > 0 {
+			uses[called]--
+		} else {
+			lost = append(lost, rawEdge{source: rel, relation: "unparsed", name: called.name, file: rel, line: called.line})
+		}
+		return true
+	})
+	return lost
 }
 
 func (x *extractor) describeGo(node *sitter.Node) *defDescriptor {
@@ -551,6 +656,32 @@ func (x *extractor) goTypeReference(node *sitter.Node, ctx walkCtx) (rawEdge, bo
 	edge.name = x.text(node)
 	_, local := ctx.goLocals[edge.name]
 	return edge, !local && !goPredeclaredTypes[edge.name]
+}
+
+// goGenericCall is the intent of `g[int](x)`, `kit.G[int](x)` or
+// `s.g[int](x)`, which the grammar reads as a conversion to a generic type.
+// It is a call: the resolver binds one that names a type or a variable as a
+// reference. Any other conversion, and a call of a local, is none.
+func (x *extractor) goGenericCall(node *sitter.Node, ctx walkCtx) (rawEdge, bool) {
+	generic := node.ChildByFieldName("type")
+	base := goGenericBase(generic)
+	if base == nil || sameNode(base, generic) {
+		return rawEdge{}, false
+	}
+	edge := rawEdge{source: ctx.parentID, relation: "calls", file: ctx.rel, line: lineOf(node)}
+	if base.Kind() != "qualified_type" {
+		edge.name = x.text(base)
+		_, local := ctx.goLocals[edge.name]
+		return edge, !local
+	}
+	operand := x.text(base.ChildByFieldName("package"))
+	edge.name, edge.viaMember = x.text(base.ChildByFieldName("name")), true
+	if name, pkg, ok := x.goQualifiedType(x.bindings.resolveRecvType(operand, ctx)); ok {
+		edge.recvType, edge.recvPackage = name, pkg
+	} else {
+		edge.specifier = x.goPackages[operand]
+	}
+	return edge, true
 }
 
 // goReceiverVar is the receiver parameter's name: `w` in `func (w *Worker)`.
