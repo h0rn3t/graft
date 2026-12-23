@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -227,6 +228,9 @@ func TestHookSyncLockContract(t *testing.T) {
 }
 
 func TestWriteHookJSONAtomicMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no permission bits")
+	}
 	target := filepath.Join(t.TempDir(), "state.json")
 	if err := writeHookJSONAtomic(target, map[string]string{"state": "ready"}); err != nil {
 		t.Fatalf("writeHookJSONAtomic(%q) error = %v, want nil", target, err)

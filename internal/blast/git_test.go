@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -123,7 +124,10 @@ func TestChangedFilesKeepsHunksAfterAnAddedLineLikeAFileHeader(t *testing.T) {
 
 func TestChangedFilesReadsMnemonicPrefixesAndQuotedPaths(t *testing.T) {
 	repo := newRepo(t)
-	names := []string{`q"x.ts`, `back\slash.ts`, "sp ace.ts", "é.ts"}
+	names := []string{"sp ace.ts", "é.ts"}
+	if runtime.GOOS != "windows" { // which allows neither character in a name
+		names = append(names, `q"x.ts`, `back\slash.ts`)
+	}
 	for _, name := range names {
 		writeRepoFile(t, repo, name, "a\n")
 	}

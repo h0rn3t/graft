@@ -1,6 +1,7 @@
 package hosts
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -14,7 +15,9 @@ func TestFormatPlanHonorsInitOptions(t *testing.T) {
 	repo, home := machine(t)
 	plans := PlanInit(repo, home, binLaunch, nil)
 	ids := []string{"claude", "cursor", "gemini", "agents"}
-	format := func(opts PlanOptions) string { return FormatPlan(plans, ids, repo, home, opts, false) }
+	format := func(opts PlanOptions) string {
+		return filepath.ToSlash(FormatPlan(plans, ids, repo, home, opts, false))
+	}
 
 	all := format(PlanOptions{MCP: true, Hooks: true, Global: true})
 	for _, want := range []string{".cursor/hooks.json", "~/.codex/hooks.json", "~/.claude/settings.json", "your machine"} {

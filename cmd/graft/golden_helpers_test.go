@@ -89,7 +89,8 @@ func newGoldenRuntime(t *testing.T, golden goldenCase) goldenRuntime {
 		}
 		command := exec.Command("git", args...)
 		command.Dir = runtime.repo
-		command.Env = append(os.Environ(), "HOME="+runtime.home, "USERPROFILE="+runtime.home, "GIT_AUTHOR_NAME=Ann", "GIT_AUTHOR_EMAIL=ann@example.com", "GIT_COMMITTER_NAME=Ann", "GIT_COMMITTER_EMAIL=ann@example.com")
+		command.Env = append(os.Environ(), "HOME="+runtime.home, "USERPROFILE="+runtime.home, "GIT_AUTHOR_NAME=Ann", "GIT_AUTHOR_EMAIL=ann@example.com", "GIT_COMMITTER_NAME=Ann", "GIT_COMMITTER_EMAIL=ann@example.com",
+			"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=core.autocrlf", "GIT_CONFIG_VALUE_0=false")
 		for key, value := range golden.GitEnv {
 			command.Env = append(command.Env, key+"="+value)
 		}
@@ -183,11 +184,11 @@ func (runtime *goldenRuntime) setEnvironment(t *testing.T, env map[string]string
 
 func (runtime goldenRuntime) normalize(value string) string {
 	if runtime.root != runtime.repo {
-		value = strings.ReplaceAll(value, runtime.root, "<WORKTREE>")
+		value = replaceGoldenPath(value, runtime.root, "<WORKTREE>")
 	}
 	if runtime.root != runtime.repo {
 		if main, err := filepath.EvalSymlinks(runtime.repo); err == nil {
-			value = strings.ReplaceAll(value, main, "<MAIN>")
+			value = replaceGoldenPath(value, main, "<MAIN>")
 		}
 	}
 	value = regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z`).ReplaceAllString(value, "<ISO>")
@@ -283,10 +284,10 @@ func (runtime *goldenRuntime) runCLI(t *testing.T, golden goldenCase) {
 	if status != golden.Status {
 		t.Errorf("run(%v) status = %d, want %d; stderr = %q", args, status, golden.Status, stderr.String())
 	}
-	if got := runtime.normalize(stdout.String()); got != golden.Stdout {
+	if got := runtime.normalize(stdout.String()); !goldenEqual(got, golden.Stdout) {
 		t.Errorf("run(%v) stdout = %q, want %q", args, got, golden.Stdout)
 	}
-	if got := runtime.normalize(stderr.String()); got != golden.Stderr {
+	if got := runtime.normalize(stderr.String()); !goldenEqual(got, golden.Stderr) {
 		t.Errorf("run(%v) stderr = %q, want %q", args, got, golden.Stderr)
 	}
 	if golden.CheckFiles {
@@ -295,19 +296,24 @@ func (runtime *goldenRuntime) runCLI(t *testing.T, golden goldenCase) {
 }
 
 func materializeGoldenValue(value any, base, repo, home, elsewhere string) any {
+	return mapGoldenStrings(value, func(text string) string { return materializeGolden(text, base, repo, home, elsewhere) })
+}
+
+// mapGoldenStrings applies change to each string of a decoded JSON value.
+func mapGoldenStrings(value any, change func(string) string) any {
 	switch value := value.(type) {
 	case string:
-		return materializeGolden(value, base, repo, home, elsewhere)
+		return change(value)
 	case []any:
 		out := make([]any, len(value))
 		for i, item := range value {
-			out[i] = materializeGoldenValue(item, base, repo, home, elsewhere)
+			out[i] = mapGoldenStrings(item, change)
 		}
 		return out
 	case map[string]any:
 		out := make(map[string]any, len(value))
 		for key, item := range value {
-			out[key] = materializeGoldenValue(item, base, repo, home, elsewhere)
+			out[key] = mapGoldenStrings(item, change)
 		}
 		return out
 	default:
@@ -326,6 +332,7 @@ func hasFileModes(files map[string]string) bool {
 
 func compareGoldenFiles(t *testing.T, got, want map[string]string) {
 	t.Helper()
+	got, want = portableGoldenFiles(got), portableGoldenFiles(want)
 	if reflect.DeepEqual(got, want) {
 		return
 	}
@@ -441,6 +448,7 @@ func runGoldenMCP(t *testing.T, runtime *goldenRuntime, golden goldenCase) {
 	if err := json.Unmarshal([]byte(wantJSON), &wantValue); err != nil {
 		t.Fatalf("json.Unmarshal(golden MCP stdout) error = %v, want nil", err)
 	}
+	gotValue, wantValue = portableGoldenValue(gotValue), portableGoldenValue(wantValue)
 	if !reflect.DeepEqual(gotValue, wantValue) {
 		gotObject, gotOK := gotValue.(map[string]any)
 		wantObject, wantOK := wantValue.(map[string]any)
@@ -465,7 +473,7 @@ func runGoldenMCP(t *testing.T, runtime *goldenRuntime, golden goldenCase) {
 			}
 		}
 	}
-	if got := runtime.normalize(stderr.String()); got != golden.Stderr {
+	if got := runtime.normalize(stderr.String()); !goldenEqual(got, golden.Stderr) {
 		t.Errorf("run MCP stderr = %q, want %q", got, golden.Stderr)
 	}
 	if golden.CheckFiles {

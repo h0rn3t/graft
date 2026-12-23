@@ -114,7 +114,7 @@ func hookShellRead(root, cwd, command string, programs []string, indexed func() 
 			continue
 		}
 		for _, word := range words[1:] {
-			if !filepath.IsAbs(word) {
+			if !shellAbs(word) {
 				word = filepath.Join(dir, word)
 			}
 			rel, err := filepath.Rel(root, word)
@@ -153,6 +153,12 @@ func hookRawSearch(root, cwd, toolName string, toolInput map[string]any) (hookSe
 	return search, ok && search.Pattern != ""
 }
 
+// shellAbs reports whether a path in a shell command is absolute. The shell on
+// Windows is a POSIX one, where `/usr` is absolute although it names no drive.
+func shellAbs(path string) bool {
+	return filepath.IsAbs(path) || strings.HasPrefix(path, "/")
+}
+
 // hookSearchScope narrows search to the one directory paths name, resolved
 // against cwd, and refuses a search that reaches outside root, into graft's
 // own cards, or into a single file.
@@ -170,7 +176,7 @@ func hookSearchScope(root, cwd string, search hookSearch, paths []string) (hookS
 		if wildcard := strings.IndexAny(path, "*?["); wildcard >= 0 {
 			path = filepath.Dir(path[:wildcard] + "x")
 		}
-		if !filepath.IsAbs(path) {
+		if !shellAbs(path) {
 			path = filepath.Join(cwd, path)
 		}
 		rel, err := filepath.Rel(root, path)
@@ -219,7 +225,7 @@ func hookPipelineHeads(cwd, command string) iter.Seq2[string, []string] {
 				return true
 			}
 			if len(stage) == 2 && stage[0] == "cd" {
-				if filepath.IsAbs(stage[1]) {
+				if shellAbs(stage[1]) {
 					dir = stage[1]
 				} else {
 					dir = filepath.Join(dir, stage[1])

@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -118,8 +119,8 @@ func TestRefreshMemoWrittenContract(t *testing.T) {
 
 func TestRefreshMemoReportsAFailedWrite(t *testing.T) {
 	t.Setenv("GRAFT_NO_REFRESH", "false")
-	if os.Geteuid() == 0 {
-		t.Skip("root writes into a read-only directory")
+	if os.Geteuid() == 0 || runtime.GOOS == "windows" {
+		t.Skip("root, and anyone on Windows, writes into a read-only directory")
 	}
 	root := newMemoFixture(t)
 	outDir := filepath.Join(root, "graft")

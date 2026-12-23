@@ -12,7 +12,7 @@ import (
 // stampedBinary builds graft with its release version stamped at link time.
 func stampedBinary(t *testing.T, version string) string {
 	t.Helper()
-	binary := filepath.Join(t.TempDir(), "graft")
+	binary := filepath.Join(t.TempDir(), "graft.exe") // Windows runs only a file so named
 	if output, err := exec.Command("go", "build", "-ldflags=-X main.version=v"+version, "-o", binary, ".").CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, output)
 	}

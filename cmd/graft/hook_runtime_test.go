@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -202,8 +203,9 @@ func TestHookStopRunsOneSyncAndReleasesLock(t *testing.T) {
 	if stats == nil || stats.Dirty || stats.Syncing || stats.StaleCount != 0 || stats.SyncedAt == nil {
 		t.Errorf("readHookStats(after sync) = %#v, want clean synced stats", stats)
 	}
-	if _, err := os.Stat(filepath.Join(hookCacheDir(root), ".sync.lock")); !os.IsNotExist(err) {
-		t.Errorf("sync lock after handleHookStop() stat error = %v, want absent", err)
+	// Windows keeps the released lock file, emptied.
+	if info, err := os.Stat(filepath.Join(hookCacheDir(root), ".sync.lock")); !os.IsNotExist(err) && (runtime.GOOS != "windows" || err != nil || info.Size() > 0) {
+		t.Errorf("sync lock after handleHookStop() = (%v, %v), want absent", info, err)
 	}
 	data, err := os.ReadFile(source)
 	if err != nil || !strings.Contains(string(data), "freshmarker") {

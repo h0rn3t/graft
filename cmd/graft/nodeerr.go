@@ -50,6 +50,10 @@ func newNodeFSError(err error, syscallName, path string) (*nodeFSError, bool) {
 // cannot list: its walk falls back to readdir, which fails with scandir.
 func buildRootError(root string) (*nodeFSError, bool) {
 	info, err := os.Stat(root)
+	if errors.Is(err, fs.ErrNotExist) {
+		// Windows reports a missing parent as ERROR_PATH_NOT_FOUND, its ENOTDIR.
+		return newNodeFSError(syscall.ENOENT, "scandir", root)
+	}
 	if err != nil {
 		if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
 			return newNodeFSError(pathErr.Err, "scandir", root)

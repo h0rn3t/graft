@@ -233,18 +233,19 @@ func runBuild(opts callersOptions, stdout, stderr io.Writer) int {
 	}
 	if cwd, err := os.Getwd(); err == nil {
 		rel, err := filepath.Rel(cwd, contextDir)
-		if err == nil {
-			if rel == "." {
-				rel = "graft"
-			}
-			value := os.Getenv("GRAFT_NO_GITIGNORE")
-			footer := "  %s/ is git-ignored (added automatically) — a local cache; teammates run `graft build` to get their own.\n"
-			if opts.noGitignore || value != "" {
-				footer = "  %s/ is a local cache — add it to your gitignore if you want it untracked.\n"
-			}
-			if _, err := fmt.Fprintf(stdout, footer, filepath.ToSlash(rel)); err != nil {
-				return 1
-			}
+		switch {
+		case err != nil:
+			rel = contextDir // on another Windows drive than cwd
+		case rel == ".":
+			rel = "graft"
+		}
+		value := os.Getenv("GRAFT_NO_GITIGNORE")
+		footer := "  %s/ is git-ignored (added automatically) — a local cache; teammates run `graft build` to get their own.\n"
+		if opts.noGitignore || value != "" {
+			footer = "  %s/ is a local cache — add it to your gitignore if you want it untracked.\n"
+		}
+		if _, err := fmt.Fprintf(stdout, footer, filepath.ToSlash(rel)); err != nil {
+			return 1
 		}
 	}
 	for _, limitation := range built.Limitations {

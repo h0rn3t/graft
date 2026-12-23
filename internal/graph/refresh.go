@@ -624,9 +624,9 @@ func AcquireLock(cache string) (bool, error) {
 }
 
 // claimExistingLockFile decides on a lock file that already exists. An empty
-// file is LockGraph's idle lock file and takes the marker in place; a marker
-// older than staleAfter is removed so the caller can retry; a LockGraph holder
-// or a fresh marker refuses the claim.
+// file is LockGraph's idle lock file and takes the marker in place, as does
+// one whose marker is older than staleAfter; a LockGraph holder or a fresh
+// marker refuses the claim. A file that is gone is worth a retry.
 func claimExistingLockFile(lockPath string, payload []byte, staleAfter time.Duration) (claimed, retry bool, err error) {
 	release, locked := tryLockFile(lockPath)
 	if !locked {
@@ -635,16 +635,15 @@ func claimExistingLockFile(lockPath string, payload []byte, staleAfter time.Dura
 	defer release()
 	info, err := os.Stat(lockPath)
 	switch {
-	case err == nil && info.Size() == 0:
+	case err != nil:
+		return false, true, nil
+	case info.Size() == 0 || time.Since(info.ModTime()) >= staleAfter:
 		if err := os.WriteFile(lockPath, payload, 0o644); err != nil {
 			return false, false, fmt.Errorf("write graph sync lock: %w", err)
 		}
 		return true, false, nil
-	case err == nil && time.Since(info.ModTime()) < staleAfter:
-		return false, false, nil
 	}
-	_ = os.Remove(lockPath) // the retry reports a file that cannot be replaced
-	return false, true, nil
+	return false, false, nil
 }
 
 // tryLockFile takes the advisory lock on lockPath without waiting.
@@ -658,7 +657,8 @@ func tryLockFile(lockPath string) (release func(), locked bool) {
 // ReleaseLock clears the hook sync marker. The file is removed only while no
 // LockGraph holder has it open; otherwise the marker is truncated away, since
 // unlinking a file another writer holds would let a third writer lock a fresh
-// file beside it.
+// file beside it. Windows never removes the file this process holds open to
+// lock it, so there the emptied file stays.
 func ReleaseLock(cache string) {
 	lockPath := filepath.Join(cache, ".sync.lock")
 	release, locked := tryLockFile(lockPath)
@@ -667,7 +667,8 @@ func ReleaseLock(cache string) {
 		return
 	}
 	defer release()
-	_ = os.Remove(lockPath) // a missing file already means released
+	_ = os.Truncate(lockPath, 0) // an empty file means released, as a missing one does
+	_ = os.Remove(lockPath)
 }
 
 func unsupportedFingerprintFiles(fingerprint *Fingerprint, drift *Drift) []string {

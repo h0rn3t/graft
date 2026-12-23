@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -151,7 +152,7 @@ func TestBuildGoldensMatchGo(t *testing.T) {
 					}
 				}
 				value = goldenGraphRevision.ReplaceAllString(value, `"graph":"<GRAPH>"`)
-				return strings.ReplaceAll(value, root, "{{ROOT}}")
+				return replaceGoldenPath(value, root, "{{ROOT}}")
 			}
 
 			initialInputs := golden.Inputs
@@ -195,10 +196,10 @@ func TestBuildGoldensMatchGo(t *testing.T) {
 			if status := run(args, &stdout, &stderr); status != golden.Status {
 				t.Errorf("run(%v) status = %d, want %d; stderr = %q", args, status, golden.Status, stderr.String())
 			}
-			if got := normalize(stdout.String()); got != golden.Stdout {
+			if got := normalize(stdout.String()); !goldenEqual(got, golden.Stdout) {
 				t.Errorf("run(%v) stdout = %q, want %q", args, got, golden.Stdout)
 			}
-			if got := normalize(stderr.String()); got != golden.Stderr {
+			if got := normalize(stderr.String()); !goldenEqual(got, golden.Stderr) {
 				t.Errorf("run(%v) stderr = %q, want %q", args, got, golden.Stderr)
 			}
 			for name, want := range golden.Files {
@@ -208,7 +209,7 @@ func TestBuildGoldensMatchGo(t *testing.T) {
 					t.Errorf("os.ReadFile(%q) error = %v, want nil", path, err)
 					continue
 				}
-				if value := normalize(string(got)); value != want {
+				if value := normalize(string(got)); !goldenEqual(value, want) {
 					t.Errorf("run(%v) file %q = %q, want %q", args, name, value, want)
 				}
 			}
@@ -474,10 +475,10 @@ func TestSeededQueryGoldensMatchGo(t *testing.T) {
 			if status != golden.Status {
 				t.Errorf("run(%v) status = %d, want %d; stderr = %q", args, status, golden.Status, stderr)
 			}
-			if got := normalizeGoldenText(stdout, base, repo, home, elsewhere); got != golden.Stdout {
+			if got := normalizeGoldenText(stdout, base, repo, home, elsewhere); !goldenEqual(got, golden.Stdout) {
 				t.Errorf("run(%v) stdout = %q, want %q", args, got, golden.Stdout)
 			}
-			if got := normalizeGoldenText(stderr, base, repo, home, elsewhere); got != golden.Stderr {
+			if got := normalizeGoldenText(stderr, base, repo, home, elsewhere); !goldenEqual(got, golden.Stderr) {
 				t.Errorf("run(%v) stderr = %q, want %q", args, got, golden.Stderr)
 			}
 		})
@@ -519,11 +520,54 @@ func bindGoldenAskIndexes(t *testing.T, root string, inputs map[string]string) {
 	}
 }
 
+// replaceGoldenPath replaces path in every form output writes it: native, with
+// forward slashes, and escaped in JSON. Outside Windows they are the same.
+func replaceGoldenPath(value, path, placeholder string) string {
+	for _, form := range []string{path, filepath.ToSlash(path), strings.ReplaceAll(path, `\`, `\\`)} {
+		value = strings.ReplaceAll(value, form, placeholder)
+	}
+	return value
+}
+
+// portableGolden writes the path separators of Windows output, plain or
+// escaped in JSON, the way the goldens do. Both sides of a comparison go
+// through it, so any other backslash still has to match.
+func portableGolden(value string) string {
+	if runtime.GOOS != "windows" {
+		return value
+	}
+	return strings.ReplaceAll(strings.ReplaceAll(value, `\\`, "/"), `\`, "/")
+}
+
+func goldenEqual(got, want string) bool {
+	return portableGolden(got) == portableGolden(want)
+}
+
+// portableGoldenValue is portableGolden for each string of a decoded JSON value.
+func portableGoldenValue(value any) any {
+	return mapGoldenStrings(value, portableGolden)
+}
+
+var goldenFileMode = regexp.MustCompile(` \[[0-7]+\]$`)
+
+// portableGoldenFiles is portableGolden for a file snapshot. Windows has no
+// permission bits to compare, so there the names lose their mode.
+func portableGoldenFiles(files map[string]string) map[string]string {
+	if runtime.GOOS != "windows" {
+		return files
+	}
+	portable := make(map[string]string, len(files))
+	for name, content := range files {
+		portable[goldenFileMode.ReplaceAllString(name, "")] = portableGolden(content)
+	}
+	return portable
+}
+
 func normalizeGoldenText(value, base, repo, home, elsewhere string) string {
-	value = strings.ReplaceAll(value, elsewhere, "<ELSEWHERE>")
-	value = strings.ReplaceAll(value, repo, "<REPO>")
-	value = strings.ReplaceAll(value, home, "<HOME>")
-	value = strings.ReplaceAll(value, base, "<BASE>")
+	value = replaceGoldenPath(value, elsewhere, "<ELSEWHERE>")
+	value = replaceGoldenPath(value, repo, "<REPO>")
+	value = replaceGoldenPath(value, home, "<HOME>")
+	value = replaceGoldenPath(value, base, "<BASE>")
 	value = goldenDuration.ReplaceAllString(value, "<DURATION>")
 	value = goldenTime.ReplaceAllString(value, "<TIME>")
 	value = goldenGraphRevision.ReplaceAllString(value, `"graph":"<GRAPH>"`)
@@ -718,14 +762,14 @@ func TestCLIAcceptanceGoldensMatchGo(t *testing.T) {
 					if status != golden.Status {
 						t.Errorf("run(%v) status = %d, want %d; stderr = %q", args, status, golden.Status, stderr.String())
 					}
-					if got := normalizeGoldenText(stdout.String(), base, repo, home, elsewhere); got != golden.Stdout {
+					if got := normalizeGoldenText(stdout.String(), base, repo, home, elsewhere); !goldenEqual(got, golden.Stdout) {
 						t.Errorf("run(%v) stdout = %q, want %q", args, got, golden.Stdout)
 					}
-					if got := normalizeGoldenText(stderr.String(), base, repo, home, elsewhere); got != golden.Stderr {
+					if got := normalizeGoldenText(stderr.String(), base, repo, home, elsewhere); !goldenEqual(got, golden.Stderr) {
 						t.Errorf("run(%v) stderr = %q, want %q", args, got, golden.Stderr)
 					}
 					if golden.CheckFiles {
-						if got := snapshotGolden(t, base, base, repo, home, elsewhere); !reflect.DeepEqual(got, golden.Files) {
+						if got := snapshotGolden(t, base, base, repo, home, elsewhere); !reflect.DeepEqual(portableGoldenFiles(got), portableGoldenFiles(golden.Files)) {
 							t.Errorf("run(%v) file snapshot = %#v, want %#v", args, got, golden.Files)
 						}
 					}
@@ -771,10 +815,10 @@ func TestPerCommandGoldensMatchGo(t *testing.T) {
 					if status != golden.Status {
 						t.Errorf("run(%v) status = %d, want %d; stderr = %q", args, status, golden.Status, stderr)
 					}
-					if got := normalizeGoldenText(stdout, base, repo, home, elsewhere); got != golden.Stdout {
+					if got := normalizeGoldenText(stdout, base, repo, home, elsewhere); !goldenEqual(got, golden.Stdout) {
 						t.Errorf("run(%v) stdout = %q, want %q", args, got, golden.Stdout)
 					}
-					if got := normalizeGoldenText(stderr, base, repo, home, elsewhere); got != golden.Stderr {
+					if got := normalizeGoldenText(stderr, base, repo, home, elsewhere); !goldenEqual(got, golden.Stderr) {
 						t.Errorf("run(%v) stderr = %q, want %q", args, got, golden.Stderr)
 					}
 				})
@@ -788,7 +832,7 @@ func TestGraphQualityGoldensMatchGo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	binary := filepath.Join(t.TempDir(), "graph-quality")
+	binary := filepath.Join(t.TempDir(), "graph-quality.exe") // Windows runs only a file so named
 	build := exec.Command("go", "build", "-o", binary, "./cmd/graph-quality")
 	build.Dir = moduleRoot
 	if output, err := build.CombinedOutput(); err != nil {
@@ -855,13 +899,13 @@ func TestGraphQualityGoldensMatchGo(t *testing.T) {
 					t.Errorf("json.Unmarshal(graph-quality stdout) error = %v, want nil", err)
 				} else if err := json.Unmarshal([]byte(golden.Stdout), &wantJSON); err != nil {
 					t.Errorf("json.Unmarshal(graph-quality golden) error = %v, want nil", err)
-				} else if !reflect.DeepEqual(gotJSON, wantJSON) {
+				} else if !reflect.DeepEqual(portableGoldenValue(gotJSON), portableGoldenValue(wantJSON)) {
 					t.Errorf("graph-quality %v JSON = %#v, want %#v", args, gotJSON, wantJSON)
 				}
-			} else if gotStdout != golden.Stdout {
+			} else if !goldenEqual(gotStdout, golden.Stdout) {
 				t.Errorf("graph-quality %v stdout = %q, want %q", args, gotStdout, golden.Stdout)
 			}
-			if got := normalizeGoldenText(stderr.String(), base, repo, home, elsewhere); got != golden.Stderr {
+			if got := normalizeGoldenText(stderr.String(), base, repo, home, elsewhere); !goldenEqual(got, golden.Stderr) {
 				t.Errorf("graph-quality %v stderr = %q, want %q", args, got, golden.Stderr)
 			}
 		})
@@ -945,10 +989,10 @@ func TestBlastGoldensMatchGo(t *testing.T) {
 				if status != golden.Status {
 					t.Errorf("run(%v) status = %d, want %d; stderr = %q", args, status, golden.Status, stderr)
 				}
-				if got := normalizeGoldenText(stdout, base, repo, home, elsewhere); got != golden.Stdout {
+				if got := normalizeGoldenText(stdout, base, repo, home, elsewhere); !goldenEqual(got, golden.Stdout) {
 					t.Errorf("run(%v) stdout = %q, want %q", args, got, golden.Stdout)
 				}
-				if got := normalizeGoldenText(stderr, base, repo, home, elsewhere); got != golden.Stderr {
+				if got := normalizeGoldenText(stderr, base, repo, home, elsewhere); !goldenEqual(got, golden.Stderr) {
 					t.Errorf("run(%v) stderr = %q, want %q", args, got, golden.Stderr)
 				}
 			})
@@ -977,10 +1021,10 @@ func TestBlastNoGitGoldenMatchGo(t *testing.T) {
 	if status != golden.Status {
 		t.Errorf("run(%v) status = %d, want %d; stderr = %q", args, status, golden.Status, stderr)
 	}
-	if got := normalizeGoldenText(stdout, base, repo, home, elsewhere); got != golden.Stdout {
+	if got := normalizeGoldenText(stdout, base, repo, home, elsewhere); !goldenEqual(got, golden.Stdout) {
 		t.Errorf("run(%v) stdout = %q, want %q", args, got, golden.Stdout)
 	}
-	if got := normalizeGoldenText(stderr, base, repo, home, elsewhere); got != golden.Stderr {
+	if got := normalizeGoldenText(stderr, base, repo, home, elsewhere); !goldenEqual(got, golden.Stderr) {
 		t.Errorf("run(%v) stderr = %q, want %q", args, got, golden.Stderr)
 	}
 }

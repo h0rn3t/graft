@@ -19,7 +19,7 @@ func runInitDryRun(t *testing.T, agents string) (int, string) {
 	t.Setenv("DO_NOT_TRACK", "1")
 	var stdout, stderr bytes.Buffer
 	args := []string{"init", repo, "--agents", agents, "--dry-run"}
-	return runWithInput(args, strings.NewReader(""), &stdout, &stderr), stderr.String()
+	return runWithInput(args, strings.NewReader(""), &stdout, &stderr), filepath.ToSlash(stderr.String())
 }
 
 // TestInitAcceptsCommaSeparatedAgents checks that --agents reads a comma as a

@@ -11,7 +11,12 @@ import (
 func TestRun(t *testing.T) {
 	t.Parallel()
 	projects := t.TempDir()
-	project := filepath.Join(projects, "-work-repo")
+	repo, err := filepath.Abs("/work/repo")
+	if err != nil {
+		t.Fatalf("filepath.Abs() error = %v, want nil", err)
+	}
+	// On Windows the path starts with a drive, whose colon is a dash too.
+	project := filepath.Join(projects, strings.Replace(filepath.VolumeName(repo), ":", "-", 1)+"-work-repo")
 	if err := os.MkdirAll(project, 0o750); err != nil {
 		t.Fatalf("os.MkdirAll() error = %v, want nil", err)
 	}
@@ -38,7 +43,7 @@ func TestRun(t *testing.T) {
 			t.Parallel()
 			var stdout, stderr bytes.Buffer
 			status := run(tt.args, &stdout, &stderr)
-			if status != tt.wantStatus || !strings.Contains(stdout.String(), tt.wantOut) {
+			if status != tt.wantStatus || !strings.Contains(filepath.ToSlash(stdout.String()), tt.wantOut) {
 				t.Errorf("run(%q) = %d with stdout %q, want %d and %q", tt.args, status, stdout.String(), tt.wantStatus, tt.wantOut)
 			}
 			if tt.wantStatus != 0 && stderr.Len() == 0 {
