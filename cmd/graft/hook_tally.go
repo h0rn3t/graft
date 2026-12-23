@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -12,6 +13,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+
+	"github.com/h0rn3t/Graft/internal/graph"
 )
 
 const hookTranscriptTailBytes = 1 << 20
@@ -188,6 +192,7 @@ func countHookTranscriptTools(root, id, path, agent string) {
 			return false
 		}
 		observe := !microskillsDisabled()
+		indexed := sync.OnceValue(func() map[string]graph.FingerprintFile { return hookIndexedFiles(root) })
 		var facts []microskill
 		factsRead := false
 		for _, entry := range parseHookTranscript(string(data[:complete])) {
@@ -211,7 +216,7 @@ func countHookTranscriptTools(root, id, path, agent string) {
 					callID, _ := use["id"].(string)
 					session.ShellCalls = keepLast(append(session.ShellCalls, pendingShellCall{ID: callID, Command: command, Cwd: entry.Cwd}), shellCallLimit)
 				}
-				kind := classifyHookToolUse(name, command)
+				kind := classifyHookTranscriptCall(root, cmp.Or(entry.Cwd, root), name, command, indexed)
 				if len(session.PendingInjections) > 0 {
 					callID, _ := use["id"].(string)
 					search := false

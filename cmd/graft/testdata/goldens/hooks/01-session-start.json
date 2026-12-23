@@ -26,7 +26,7 @@
     "session_id": "start"
   },
   "status": 0,
-  "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"· graft refreshed this repo's agent wiring (written by unwired, now 0.0.0): claude.\\n\\n[graft] This repo is indexed by graft. Before Grep or Read, use its MCP tools: graft_find_code to locate code, graft_read_symbol (also: [...]) for symbols you can name, graft_find_all for every occurrence, graft_trace_calls for callers and blast radius. Pick the ONE tool that fits and act on its answer; most tasks need a single call. If it isn't enough, switch to the tool that fits the next need; don't call the same tool again and again or re-ask a question reworded. Without the MCP tools, the graft CLI does the same: graft ask --source, graft read, graft grep, graft callers.\"}}",
+  "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"· graft refreshed this repo's agent wiring (written by unwired, now 0.0.0): claude.\\n\\n[graft] This repo is indexed by graft. Before Grep, Read, or a shell grep, cat, sed or head over its source, use its MCP tools: graft_find_code to locate code, graft_read_symbol (also: [...]) for symbols you can name, graft_find_all for every occurrence, graft_trace_calls for callers and blast radius. Pick the ONE tool that fits and act on its answer; most tasks need a single call. If it isn't enough, switch to the tool that fits the next need; don't call the same tool again and again or re-ask a question reworded. In a chained shell command, or without the MCP tools, the graft CLI does the same: graft ask --source, graft read, graft skeleton, graft grep, graft callers.\"}}",
   "stderr": "",
   "files": {
     "home/.graft/update-check.json": "{\n  \"latest\": \"99.0.0\",\n  \"checkedAt\":<MS>\n}\n",
@@ -35,7 +35,7 @@
     "repo/.mcp.json": "{\n  \"mcpServers\": {\n    \"graft\": {\n      \"command\": \"graft\",\n      \"args\": [\n        \"mcp\"\n      ]\n    }\n  }\n}\n",
     "repo/graft/.cache/push-ledger-claude.json": "{\n  \"version\": 2,\n  \"seen\": [\n    \"start\"\n  ]\n}",
     "repo/graft/.cache/push-ledger-claude.json.lock": "",
-    "repo/graft/.cache/session/start.json": "{\n  \"lastQuery\": null,\n  \"perAgentQuery\": {},\n  \"graftReads\": 0,\n  \"sourceReads\": 0,\n  \"savedTokens\": 0,\n  \"injectedTokens\": 167,\n  \"injectedPointers\": [],\n  \"pendingInjections\": [\n    {\n      \"channel\": \"orientation\"\n    }\n  ],\n  \"nudges\": 0\n}",
+    "repo/graft/.cache/session/start.json": "{\n  \"lastQuery\": null,\n  \"perAgentQuery\": {},\n  \"graftReads\": 0,\n  \"sourceReads\": 0,\n  \"savedTokens\": 0,\n  \"injectedTokens\": 191,\n  \"injectedPointers\": [],\n  \"pendingInjections\": [\n    {\n      \"channel\": \"orientation\"\n    }\n  ],\n  \"nudges\": 0\n}",
     "repo/graft/.cache/session/start.json.lock": "",
     "repo/graft/.cache/wiring-stamp.json": "{\n  \"version\": \"0.0.0\",\n  \"hosts\": [\n    \"claude\"\n  ],\n  \"opts\": {\n    \"global\": false,\n    \"mcp\": true,\n    \"hooks\": true,\n    \"statusline\": true\n  },\n  \"at\": \"<ISO>\"\n}",
     "repo/graft/.cache/wiring.lock": "",

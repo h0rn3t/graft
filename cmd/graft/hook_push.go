@@ -31,12 +31,13 @@ const (
 	pushOrientation         = "orientation"
 	pushSubagentOrientation = "subagentOrientation"
 	pushNudge               = "nudge"
+	pushReadNudge           = "readNudge"
 	pushBlast               = "blast"
 	pushLoop                = "loop"
 	pushMicroskills         = "microskills"
 )
 
-var pushChannels = []string{pushRetrieval, pushOrientation, pushSubagentOrientation, pushNudge, pushBlast, pushLoop, pushMicroskills}
+var pushChannels = []string{pushRetrieval, pushOrientation, pushSubagentOrientation, pushNudge, pushReadNudge, pushBlast, pushLoop, pushMicroskills}
 
 // A graft MCP tool is hidden from tools/list once the last
 // toolAuditSessions recorded sessions that used graft never called it.
@@ -67,7 +68,8 @@ type hookPendingInjection struct {
 	Touched        bool     `json:"touched,omitzero"`
 	Explored       bool     `json:"explored,omitzero"`
 	// First is the first deciding call: graft or source for orientation,
-	// graft or search for a nudge.
+	// graft or search for a search nudge. A read nudge takes graft even after
+	// source: the reads under way when it arrives do not decide it.
 	First string `json:"first,omitempty"`
 	// Signature is a loop note's call hash; Repeated marks that the same call
 	// returned the same result again after the note.
@@ -379,6 +381,10 @@ func markHookInjections(session *sessionState, agent, callID, kind string, searc
 				pending.First = hookToolGraft
 			case search:
 				pending.First = hookRawSearchCall
+			}
+		case pushReadNudge:
+			if kind == hookToolGraft || pending.First == "" && explores {
+				pending.First = kind
 			}
 		case pushOrientation, pushSubagentOrientation:
 			if pending.First == "" && explores {

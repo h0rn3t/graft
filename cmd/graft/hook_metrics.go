@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/h0rn3t/Graft/internal/graph"
 	"github.com/h0rn3t/Graft/internal/savings"
 )
 
@@ -104,6 +105,20 @@ func classifyHookToolUse(name, command string) string {
 	return ""
 }
 
+// classifyHookTranscriptCall is classifyHookToolUse for a call in root's
+// transcript, where a shell command that searches or reads indexed source
+// counts like Grep and Read.
+func classifyHookTranscriptCall(root, cwd, name, command string, indexed func() map[string]graph.FingerprintFile) string {
+	kind := classifyHookToolUse(name, command)
+	if name = strings.ToLower(name); kind != "" || name != "bash" && name != "shell" {
+		return kind
+	}
+	if _, search := parseHookSearchCommand(root, cwd, command); search || hookShellRead(root, cwd, command, hookSourceShells, indexed) != "" {
+		return hookToolSource
+	}
+	return ""
+}
+
 func parseHookSavings(text string) int {
 	total := 0
 	for _, match := range hookSavingsFooterPattern.FindAllStringSubmatch(text, -1) {
@@ -168,7 +183,7 @@ func formatHookSessionStats(id string, session *sessionState) string {
 	lines := []string{
 		"graft stats — session " + id,
 		fmt.Sprintf("  graft reads:   %d", session.GraftReads),
-		fmt.Sprintf("  source reads:  %d   (Read / Grep / Glob)", session.SourceReads),
+		fmt.Sprintf("  source reads:  %d   (Read / Grep / Glob / shell)", session.SourceReads),
 		"  mix:           " + mix,
 		"  tokens saved:  ~" + savings.Group(session.SavedTokens),
 	}

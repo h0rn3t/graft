@@ -45,6 +45,7 @@ type sessionState struct {
 	MicroskillTokens    int                `json:"microskillTokens,omitzero"`
 	Nudges              int                `json:"nudges"` // no longer incremented; kept for the session file format
 	SearchNudges        int                `json:"searchNudges,omitzero"`
+	ReadNudges          int                `json:"readNudges,omitzero"`
 	TurnUsedGraft       *bool              `json:"turnUsedGraft,omitempty"`
 	InputCostMicros     *int               `json:"inputCostMicros,omitempty"`
 	InputTokensBilled   *int               `json:"inputTokensBilled,omitempty"`

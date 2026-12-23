@@ -4,14 +4,18 @@ import (
 	"cmp"
 	jsonv2 "encoding/json/v2"
 	"fmt"
+	"iter"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+
+	"github.com/h0rn3t/Graft/internal/graph"
 )
 
-// hookSearchNudgeLimit caps how often one session is told that a raw search
-// had a graft equivalent: the first note carries the replacement call, later
-// ones would only repeat it.
+// hookSearchNudgeLimit caps how often one session is told that a raw search,
+// and separately a shell read, had a graft equivalent: the first note carries
+// the replacement call, later ones would only repeat it.
 const hookSearchNudgeLimit = 1
 
 // hookSearch is a raw code search restated as graft_find_all arguments.
@@ -34,29 +38,95 @@ func hookSearchNudge(input hookInput, root, host string) string {
 	if !ok {
 		return ""
 	}
-	// The allowance is spent only on a nudge that is shown, so an off
-	// channel leaves it for a later re-audit.
-	id := hookSessionID(input)
-	if readHookSession(root, id).SearchNudges >= hookSearchNudgeLimit || !hookPushAllowed(root, host, id, pushNudge) {
-		return ""
-	}
-	allowed := false
-	_ = updateHookSession(root, id, func(session *sessionState) bool {
-		if session.SearchNudges >= hookSearchNudgeLimit {
-			return false
-		}
-		session.SearchNudges++
-		allowed = true
-		return true
-	})
 	args, err := jsonv2.Marshal(search)
-	if !allowed || err != nil {
+	if err != nil || !claimHookNudge(root, host, hookSessionID(input), pushNudge, func(session *sessionState) *int { return &session.SearchNudges }) {
 		return ""
 	}
 	return fmt.Sprintf("[graft] That search ran over code graft has indexed. Next time call graft_find_all %s (CLI: graft grep): "+
 		"the same regex over every indexed file, each hit grouped by its enclosing symbol with file:line and ranked by coupling, "+
 		"in fewer tokens than raw grep output. For how or where something works, use graft_find_code; for who calls a symbol, "+
 		"graft_trace_calls. Raw grep stays right for files graft does not index.", args)
+}
+
+// claimHookNudge takes one nudge of channel from the session's allowance,
+// which count selects. The allowance is spent only on a nudge that is shown,
+// so an off channel leaves it for a later re-audit.
+func claimHookNudge(root, host, id, channel string, count func(*sessionState) *int) bool {
+	session := readHookSession(root, id)
+	if *count(&session) >= hookSearchNudgeLimit || !hookPushAllowed(root, host, id, channel) {
+		return false
+	}
+	allowed := false
+	_ = updateHookSession(root, id, func(session *sessionState) bool {
+		if *count(session) >= hookSearchNudgeLimit {
+			return false
+		}
+		*count(session)++
+		allowed = true
+		return true
+	})
+	return allowed
+}
+
+// hookReadNudge returns the note pointing a shell read of an indexed file at
+// the graft commands that answer it, or "" when the call was no such read,
+// the session has had its share of notes, or the host's channel is off.
+func hookReadNudge(input hookInput, root, host string) string {
+	command, _ := input.object("tool_input")["command"].(string)
+	file := hookShellRead(root, cmp.Or(input.string("cwd"), root), command, hookFileReaders, func() map[string]graph.FingerprintFile { return hookIndexedFiles(root) })
+	if file == "" || !claimHookNudge(root, host, hookSessionID(input), pushReadNudge, func(session *sessionState) *int { return &session.ReadNudges }) {
+		return ""
+	}
+	return fmt.Sprintf("[graft] That command read %[1]q, which graft has indexed. Next time run graft skeleton %[1]q for its signatures and spans, "+
+		"or graft read <symbol> [--also <symbol>] for whole definitions with their file:line: fewer tokens than the file, and both chain with other "+
+		"shell commands in one call. The MCP tools graft_file_api and graft_read_symbol answer the same. Raw reads stay right for files graft does not index.", file)
+}
+
+// hookFileReaders are the shell commands that print the files they name;
+// grep without recursion searches them, which counts as reading source.
+var (
+	hookFileReaders  = []string{"cat", "head", "tail", "sed", "nl", "bat", "less"}
+	hookSourceShells = append([]string{"grep", "egrep", "fgrep", "rg"}, hookFileReaders...)
+)
+
+// hookIndexedFiles is the indexed source of root, keyed by slash-separated
+// path, or nil without a graph.
+func hookIndexedFiles(root string) map[string]graph.FingerprintFile {
+	if fingerprint := graph.ReadFingerprintScope(hookContextDir(root)); fingerprint != nil {
+		return fingerprint.Files
+	}
+	return nil
+}
+
+// hookShellRead returns the first file of indexed that one of programs reads
+// at the start of one of command's pipelines, or "". indexed is asked for only
+// once such a program is found.
+func hookShellRead(root, cwd, command string, programs []string, indexed func() map[string]graph.FingerprintFile) string {
+	// What follows a heredoc marker is text, not commands.
+	command, _, _ = strings.Cut(command, "<<")
+	for dir, words := range hookPipelineHeads(cwd, command) {
+		if len(words) < 2 || !slices.Contains(programs, filepath.Base(words[0])) {
+			continue
+		}
+		if filepath.Base(words[0]) == "sed" && slices.ContainsFunc(words[1:], func(word string) bool {
+			return strings.HasPrefix(word, "-i") || strings.HasPrefix(word, "--in-place")
+		}) {
+			continue
+		}
+		for _, word := range words[1:] {
+			if !filepath.IsAbs(word) {
+				word = filepath.Join(dir, word)
+			}
+			rel, err := filepath.Rel(root, word)
+			if err != nil {
+				continue
+			}
+			if _, ok := indexed()[filepath.ToSlash(rel)]; ok {
+				return filepath.ToSlash(rel)
+			}
+		}
+	}
+	return ""
 }
 
 // hookRawSearch restates a Grep call or a shell search over this repo's
@@ -124,48 +194,59 @@ func hookSearchScope(root, cwd string, search hookSearch, paths []string) (hookS
 // that starts one of command's pipelines and restates it, following cd
 // between commands; a search fed by a pipe filters output rather than code.
 func parseHookSearchCommand(root, cwd, command string) (hookSearch, bool) {
-	dir := cwd
-	var words []string
-	piped := false
-	// finish ends the words of one pipeline stage; only a first stage can
-	// be a code search.
-	finish := func() (hookSearch, bool) {
-		stage, first := words, !piped
-		words = nil
-		if !first {
-			return hookSearch{}, false
-		}
-		if len(stage) == 2 && stage[0] == "cd" {
-			if filepath.IsAbs(stage[1]) {
-				dir = stage[1]
-			} else {
-				dir = filepath.Join(dir, stage[1])
-			}
-			return hookSearch{}, false
-		}
-		return parseHookSearchWords(root, dir, stage)
-	}
-	for _, token := range hookShellTokens(command) {
-		if !token.op {
-			words = append(words, token.text)
-			continue
-		}
-		if search, ok := finish(); ok {
+	for dir, words := range hookPipelineHeads(cwd, command) {
+		if search, ok := parseHookSearchWords(root, dir, words); ok {
 			return search, true
 		}
-		piped = token.text == "|"
 	}
-	return finish()
+	return hookSearch{}, false
+}
+
+// hookPipelineHeads yields the words of the first stage of each of command's
+// pipelines, without leading assignments and rtk launcher, and the directory
+// it runs in, following cd between commands.
+func hookPipelineHeads(cwd, command string) iter.Seq2[string, []string] {
+	return func(yield func(string, []string) bool) {
+		dir := cwd
+		var words []string
+		piped := false
+		// finish ends the words of one pipeline stage; only a first stage
+		// reads files rather than another command's output.
+		finish := func() bool {
+			stage, first := words, !piped
+			words = nil
+			if !first {
+				return true
+			}
+			if len(stage) == 2 && stage[0] == "cd" {
+				if filepath.IsAbs(stage[1]) {
+					dir = stage[1]
+				} else {
+					dir = filepath.Join(dir, stage[1])
+				}
+				return true
+			}
+			for len(stage) > 0 && shellAssignmentPattern.MatchString(stage[0]) {
+				stage = stage[1:]
+			}
+			stage = stage[rtkPrefixLen(stage):]
+			return len(stage) == 0 || yield(dir, stage)
+		}
+		for _, token := range hookShellTokens(command) {
+			if !token.op {
+				words = append(words, token.text)
+				continue
+			}
+			if !finish() {
+				return
+			}
+			piped = token.text == "|"
+		}
+		finish()
+	}
 }
 
 func parseHookSearchWords(root, dir string, words []string) (hookSearch, bool) {
-	for len(words) > 0 && shellAssignmentPattern.MatchString(words[0]) {
-		words = words[1:]
-	}
-	words = words[rtkPrefixLen(words):]
-	if len(words) == 0 {
-		return hookSearch{}, false
-	}
 	program, args := filepath.Base(words[0]), words[1:]
 	if program == "git" {
 		if len(args) == 0 || args[0] != "grep" {

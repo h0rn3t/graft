@@ -103,7 +103,7 @@ func runStats(opts callersOptions, stdout, stderr io.Writer) int {
 	lines := []string{
 		"graft stats — session " + id,
 		fmt.Sprintf("  graft reads:   %g", graft),
-		fmt.Sprintf("  source reads:  %g   (Read / Grep / Glob)", source),
+		fmt.Sprintf("  source reads:  %g   (Read / Grep / Glob / shell)", source),
 		"  mix:           " + mix,
 		"  tokens saved:  ~" + groupedNumber(saved),
 		"  injected:      ~" + groupedNumber(injected) + "   (context graft's hooks added)",
@@ -115,7 +115,7 @@ func runStats(opts callersOptions, stdout, stderr io.Writer) int {
 	ledger := readPushLedger(root, statsSessionHost(values))
 	labels := map[string]string{
 		pushRetrieval: "retrieval", pushOrientation: "orientation", pushSubagentOrientation: "subagents",
-		pushNudge: "nudge", pushBlast: "blast", pushLoop: "loop", pushMicroskills: "microskills",
+		pushNudge: "nudge", pushReadNudge: "read nudge", pushBlast: "blast", pushLoop: "loop", pushMicroskills: "microskills",
 	}
 	for _, channel := range pushChannels {
 		state, support, untilReaudit := statsPushState(ledger, channel, id)

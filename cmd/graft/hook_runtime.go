@@ -287,7 +287,7 @@ func classifyAndScoreHookUse(toolName, command string, payload any) hookToolUse 
 
 // handleHookToolUse runs after a search or graft tool call in Claude Code. It
 // credits what graft queries saved to the session that made the call, and
-// nudges a raw search over indexed code toward graft. Tool counts are not kept
+// nudges a raw search or shell read of indexed code toward graft. Tool counts are not kept
 // here: they come from the transcript when the turn or subagent stops.
 func handleHookToolUse(input hookInput, root string, stdout io.Writer) {
 	// Codex and opencode report every shell result, failures included, here;
@@ -297,9 +297,12 @@ func handleHookToolUse(input hookInput, root string, stdout io.Writer) {
 		return
 	}
 	creditHookPendingSavings(root, hookSessionID(input))
-	note := hookSearchNudge(input, root, hookHost(input))
+	channel, note := pushNudge, hookSearchNudge(input, root, hookHost(input))
+	if note == "" {
+		channel, note = pushReadNudge, hookReadNudge(input, root, hookHost(input))
+	}
 	if note != "" {
-		pending := hookPendingInjection{Channel: pushNudge, Agent: input.string("agent_id"), After: input.string("tool_use_id")}
+		pending := hookPendingInjection{Channel: channel, Agent: input.string("agent_id"), After: input.string("tool_use_id")}
 		emitChargedHookContext(stdout, root, hookSessionID(input), "PostToolUse", note, &pending)
 	}
 	hookLoopGuard(input, root, stdout, note == "")

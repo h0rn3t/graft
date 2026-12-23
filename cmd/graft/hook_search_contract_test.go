@@ -145,3 +145,124 @@ func TestHookSearchNudgeNeedsAGraph(t *testing.T) {
 		t.Errorf("tool-savings(grep in a repo without a graph) context = %q, want none", got)
 	}
 }
+
+// indexFiles records files as indexed source of root.
+func indexFiles(t *testing.T, root string, files ...string) {
+	t.Helper()
+	fingerprint := graph.Fingerprint{Version: 1, Extractor: graph.ExtractorID, Files: map[string]graph.FingerprintFile{}}
+	for _, file := range files {
+		fingerprint.Files[file] = graph.FingerprintFile{Size: 1, MTimeMS: 1, Hash: "h"}
+	}
+	data, err := jsonv2.Marshal(fingerprint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := graph.FingerprintPath(filepath.Join(root, "graft"), graph.ExtractorID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if graph.ReadFingerprintScope(filepath.Join(root, "graft")) == nil {
+		t.Fatalf("fingerprint %s is not readable back", data)
+	}
+}
+
+func TestHookReadNudgeContract(t *testing.T) {
+	root := indexedHookRepo(t)
+	indexFiles(t, root, "internal/graph/x.go", "main.go")
+	for _, tc := range []struct{ name, command, want string }{
+		{"cat", "cat internal/graph/x.go", "internal/graph/x.go"},
+		{"sed range", "sed -n '1,40p' main.go", "main.go"},
+		{"head with a count", "head -n 20 main.go", "main.go"},
+		{"rtk proxy", "rtk proxy cat main.go", "main.go"},
+		{"later in a chain", "git status; cd internal && cat graph/x.go | head", "internal/graph/x.go"},
+		{"absolute path", "cat '" + filepath.Join(root, "main.go") + "'", "main.go"},
+		{"second operand", "cat README.md main.go", "main.go"},
+		{"unindexed file", "cat README.md", ""},
+		{"outside the repo", "cat /etc/hosts", ""},
+		{"in-place edit", "sed -i '' s/a/b/ main.go", ""},
+		{"pipeline filter", "git log | head main.go", ""},
+		{"heredoc body", "cat > notes.txt <<'E'\ncat main.go\nE", ""},
+		{"not a read", "go vet main.go", ""},
+		{"single-file grep", "grep -n foo main.go", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := runToolSavingsHook(t, root, "read-"+strings.ReplaceAll(tc.name, " ", "-"), "Bash", map[string]any{"command": tc.command})
+			if tc.want == "" {
+				if got != "" {
+					t.Errorf("tool-savings(%q) context = %q, want none", tc.command, got)
+				}
+				return
+			}
+			for _, want := range []string{"graft skeleton \"" + tc.want + "\"", "graft read"} {
+				if !strings.Contains(got, want) {
+					t.Errorf("tool-savings(%q) context = %q, want it to contain %q", tc.command, got, want)
+				}
+			}
+		})
+	}
+}
+
+func TestHookReadNudgeHasItsOwnAllowanceAndChannel(t *testing.T) {
+	root := indexedHookRepo(t)
+	indexFiles(t, root, "main.go")
+	contradictChannel(t, root, hookHostClaude, pushNudge)
+	read := map[string]any{"command": "cat main.go"}
+	if got := runToolSavingsHook(t, root, "s", "Bash", map[string]any{"command": "grep -rn foo ."}); got != "" {
+		t.Errorf("tool-savings(raw search, nudge off) context = %q, want none", got)
+	}
+	if got := runToolSavingsHook(t, root, "s", "Bash", read); got == "" {
+		t.Error("tool-savings(first cat, search nudge off) context is empty, want a read nudge")
+	}
+	if got := runToolSavingsHook(t, root, "s", "Bash", read); got != "" {
+		t.Errorf("tool-savings(second cat) context = %q, want none", got)
+	}
+	if got := readHookSession(root, "s").PendingInjections; len(got) != 1 || got[0].Channel != pushReadNudge {
+		t.Errorf("pending = %+v, want one %s injection", got, pushReadNudge)
+	}
+	contradictChannel(t, root, hookHostClaude, pushReadNudge)
+	if got := runToolSavingsHook(t, root, "off", "Bash", read); got != "" {
+		t.Errorf("tool-savings(cat, read nudge off) context = %q, want none", got)
+	}
+}
+
+func TestHookStopCountsShellSourceReads(t *testing.T) {
+	bash := func(id, command string) toolCall {
+		return toolCall{id, "Bash", map[string]any{"command": command}}
+	}
+	graftCall := toolCall{"g", "mcp__graft__graft_find_code", map[string]any{"query": "x"}}
+	for _, tc := range []struct {
+		name        string
+		channel     string
+		calls       []toolCall
+		sourceReads int
+		want        pushTally
+	}{
+		{"cat before graft contradicts the orientation", pushOrientation, []toolCall{bash("a", "cat main.go"), graftCall}, 1, pushTally{Contradicted: 1}},
+		{"raw search before graft contradicts the orientation", pushOrientation, []toolCall{bash("a", "grep -rn foo ."), graftCall}, 1, pushTally{Contradicted: 1}},
+		{"single-file grep is a source read", pushOrientation, []toolCall{bash("a", "grep -n foo main.go"), graftCall}, 1, pushTally{Contradicted: 1}},
+		{"unindexed reads are no evidence", pushOrientation, []toolCall{bash("a", "cat README.md"), graftCall}, 0, pushTally{Confirmed: 1}},
+		{"read nudge confirmed after another read", pushReadNudge, []toolCall{bash("a", "cat main.go"), graftCall}, 1, pushTally{Confirmed: 1}},
+		{"read nudge ignored", pushReadNudge, []toolCall{bash("a", "cat main.go")}, 1, pushTally{Contradicted: 1}},
+		{"read nudge without evidence", pushReadNudge, []toolCall{bash("a", "ls")}, 0, pushTally{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := indexedHookRepo(t)
+			indexFiles(t, root, "main.go")
+			if err := writeHookSession(root, "s", sessionState{PerAgentQuery: map[string]string{}, PendingInjections: []hookPendingInjection{{Channel: tc.channel}}}); err != nil {
+				t.Fatal(err)
+			}
+			transcript := filepath.Join(t.TempDir(), "t.jsonl")
+			appendToolCalls(t, transcript, tc.calls...)
+			got := stopSession(root, transcript)
+			if got.SourceReads != tc.sourceReads || got.PushTally[tc.channel] != tc.want {
+				t.Errorf("after %v source reads = %d, %s tally = %+v; want %d and %+v", tc.calls, got.SourceReads, tc.channel, got.PushTally[tc.channel], tc.sourceReads, tc.want)
+			}
+		})
+	}
+}
