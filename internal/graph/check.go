@@ -46,8 +46,10 @@ func CheckGraph(root, outDir string) (GraphCheckResult, error) {
 		return result, nil
 	}
 	fingerprint := ReadFingerprintScope(outDir)
-	options := sourcefiles.Options{OutDir: outDir, NoReuse: true, NoSeed: true, NoCacheWrite: true}
-	options.OnlyDirs = []string{} // Mark the scope resolved so BuildGraph does not reread its Go-only fingerprint.
+	options := sourcefiles.Options{
+		OutDir: outDir, NoReuse: true, NoSeed: true, NoCacheWrite: true,
+		OnlyDirs: []string{}, // Mark the scope resolved so BuildGraph does not reread its Go-only fingerprint.
+	}
 	if fingerprint != nil && len(fingerprint.OnlyDirs) > 0 {
 		options.OnlyDirs = slices.Clone(fingerprint.OnlyDirs)
 	}
