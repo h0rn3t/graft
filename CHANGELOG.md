@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.5 - 2026-12-24
+
 ### Added
 
 - **Printing a large indexed file whole is held back in Claude Code.** A new `PreToolUse` hook denies `cat`, `nl`, `bat` or `less` on an indexed file of 8 KB or more and names the graft calls that return its signatures and single definitions. Sending the same command again runs it. Searches, line ranges and commands with a pipe or redirection run as before. Rerun `graft init` in a repository to add the hook at once; otherwise the next graft version adds it.
