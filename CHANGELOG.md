@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.8.6 - 2026-12-24
+
+### Changed
+
+- The MCP instructions name the two cheaper modes: `view: compact` for a large file in `graft_file_api` and `source: false` for a plain list of matches in `graft_find_all`.
+
 ### Fixed
 
 - **Windows: the background graph sync runs again.** It could not write its marker into the lock file it had locked, nor clear a released or stale one, so the hooks stopped refreshing the graph.
