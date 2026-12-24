@@ -50,6 +50,11 @@ const (
 // A question that mentions or quotes one of these tags is still the user's.
 var hookEnvelopePattern = regexp.MustCompile(`(?s)\A(?:[^<\n][^\n]*:\n)?<(?:task-notification|agent-message)[\s>].*</(?:task-notification|agent-message)>`)
 
+// hookEditorContextPattern matches the notes an editor extension puts into a
+// prompt, the open file and the selection. Their words are not the user's, and
+// searched with the question they push its matches under the weak-match limit.
+var hookEditorContextPattern = regexp.MustCompile(`(?s)<ide_opened_file>.*?</ide_opened_file>|<ide_selection>.*?</ide_selection>`)
+
 var hookPatchFilePattern = regexp.MustCompile(`(?m)^\*\*\*\s+(?:Add|Update)\s+File:\s+(.+?)\s*$`)
 
 var (
@@ -770,7 +775,7 @@ func askHookGraph(ctx context.Context, root, contextDir, prompt, lastFile string
 }
 
 func handleHookPrompt(ctx context.Context, input hookInput, root string, stdout, stderr io.Writer) {
-	prompt := strings.TrimSpace(input.string("prompt"))
+	prompt := strings.TrimSpace(hookEditorContextPattern.ReplaceAllString(input.string("prompt"), ""))
 	if savings.Length(prompt) < hookMinPromptChars || hookEnvelopePattern.MatchString(prompt) {
 		return
 	}

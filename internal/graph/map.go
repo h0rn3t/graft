@@ -259,12 +259,13 @@ func hasMapPath(paths map[string]struct{}, path string) bool {
 }
 
 // mapTopHubs lists the cap symbols of nodes with the most incoming edges. A
-// field is its struct's coupling, never a hub of its own.
+// field is its struct's coupling, never a hub of its own, and a copy (testdata,
+// generated, vendored or test code) is not where to start reading.
 func mapTopHubs(nodes []NodeV1, inDegree map[string]int, cap int) []Hub {
 	hubs := make([]Hub, 0)
 	for _, node := range nodes {
 		degree := inDegree[node.ID]
-		if degree == 0 || node.Kind == "field" {
+		if degree == 0 || node.Kind == "field" || IsCopy(node) {
 			continue
 		}
 		hubs = append(hubs, Hub{Name: node.Name, Kind: node.Kind, Path: node.Path, Span: node.Span, InDegree: degree})

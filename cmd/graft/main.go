@@ -795,7 +795,7 @@ func boundLine(wiring graph.GraphV1, symbol graph.NodeV1, direction graph.Direct
 // `calls ← name (path:span) at L12, L20`. An incoming edge's line is in the caller
 // shown; an outgoing one's is in the walked symbol, so it is named only for
 // the symbol's own edges, at depth one.
-func edgeHitLine(hit graph.EdgeHit, direction graph.Direction, depth int) string {
+func edgeHitLine(hit graph.EdgeHit, direction graph.Direction, grouped bool) string {
 	arrow, at := "←", " at "
 	if direction == graph.DirectionOut {
 		arrow, at = "→", " from "
@@ -803,14 +803,65 @@ func edgeHitLine(hit graph.EdgeHit, direction graph.Direction, depth int) string
 	label := fmt.Sprintf("%s (unresolved import)", hit.ID)
 	if hit.Node != nil {
 		label = fmt.Sprintf("%s (%s:%s)", hit.Node.Name, hit.Node.Path, hit.Node.Span)
+		if grouped {
+			label = fmt.Sprintf("%s (%s)", hit.Node.Name, hit.Node.Span)
+		}
 	}
 	if hit.Line > 0 && (direction == graph.DirectionIn || hit.Depth == 1) {
 		label += at + lineList(append([]int{hit.Line}, hit.MoreLines...))
 	}
-	if depth > 1 {
-		label += fmt.Sprintf(" [depth %d]", hit.Depth)
-	}
 	return fmt.Sprintf("  %s %s %s", hit.Relation, arrow, label)
+}
+
+// edgeHitLines is edgeHitLine for each of hits, in order. A walk past depth
+// one repeats few depths and files over many edges, so there the edges are
+// grouped by depth, then file: the line that opens a group starts with its
+// headers. It reorders hits to match.
+func edgeHitLines(hits []graph.EdgeHit, direction graph.Direction, depth int) []string {
+	lines := make([]string, len(hits))
+	if depth <= 1 {
+		for i, hit := range hits {
+			lines[i] = edgeHitLine(hit, direction, false)
+		}
+		return lines
+	}
+	file := func(hit graph.EdgeHit) string {
+		if hit.Node == nil {
+			return ""
+		}
+		return hit.Node.Path
+	}
+	type group struct {
+		depth int
+		file  string
+	}
+	order := make(map[group]int)
+	for _, hit := range hits {
+		if key := (group{hit.Depth, file(hit)}); order[key] == 0 {
+			order[key] = len(order) + 1
+		}
+	}
+	slices.SortStableFunc(hits, func(a, b graph.EdgeHit) int {
+		return cmp.Or(cmp.Compare(a.Depth, b.Depth), cmp.Compare(order[group{a.Depth, file(a)}], order[group{b.Depth, file(b)}]))
+	})
+	var last group
+	for i, hit := range hits {
+		key := group{hit.Depth, file(hit)}
+		header := ""
+		if key.depth != last.depth {
+			header = fmt.Sprintf("  depth %d\n", key.depth)
+		}
+		if key != last && key.file != "" {
+			header += "    " + key.file + "\n"
+		}
+		indent := "    "
+		if key.file == "" {
+			indent = "  "
+		}
+		lines[i] = header + indent + edgeHitLine(hit, direction, true)
+		last = key
+	}
+	return lines
 }
 
 // lineList names lines as L12, L20.

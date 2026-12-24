@@ -997,17 +997,23 @@ func traceSnapshot(symbol string, args map[string]any, loaded *graph.GraphV1, wo
 		}
 		hits := slices.Clone(result.hits)
 		slices.SortStableFunc(hits, func(a, b graph.EdgeHit) int { return cmp.Compare(copied(a.Node), copied(b.Node)) })
-		for _, hit := range hits {
-			path := hit.ID
-			if hit.Node != nil {
-				path = hit.Node.Path
-			}
-			line := edgeHitLine(hit, direction, depth) + "\n"
-			if body.Len()+len(line) > mcpGrepBudget {
+		production := len(hits)
+		if i := slices.IndexFunc(hits, func(hit graph.EdgeHit) bool { return copied(hit.Node) == 1 }); i >= 0 {
+			production = i
+		}
+		lines := slices.Concat(edgeHitLines(hits[:production], direction, depth), edgeHitLines(hits[production:], direction, depth))
+		for i, hit := range hits {
+			// Past the first edge that does not fit none is listed: a later
+			// one could stand under another file's header.
+			if len(dropped) > 0 || body.Len()+len(lines[i])+1 > mcpGrepBudget {
+				path := hit.ID
+				if hit.Node != nil {
+					path = hit.Node.Path
+				}
 				dropped[path]++
 				continue
 			}
-			body.WriteString(line)
+			body.WriteString(lines[i] + "\n")
 		}
 		body.WriteByte('\n')
 	}

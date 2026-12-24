@@ -180,19 +180,35 @@ func matchReadSelector(workspace graph.WorkspaceGraphs, selector string) []readM
 	return matches
 }
 
+// matchPackageSelector resolves pkg.Name and pkg.Type.Method, as calling code
+// writes them, to the definitions in a directory named pkg.
+func matchPackageSelector(workspace graph.WorkspaceGraphs, selector string) []readMatch {
+	pkg, name, ok := strings.Cut(selector, ".")
+	if !ok {
+		return nil
+	}
+	return slices.DeleteFunc(matchReadSelector(workspace, name), func(match readMatch) bool {
+		return path.Base(path.Dir(match.node.Path)) != pkg
+	})
+}
+
 // resolveReadSelector finds the one definition a selector names. Each failure
-// here costs the agent another round, so two recoveries are tried before
+// here costs the agent another round, so three recoveries are tried before
 // giving up: a path::name whose path holds no such name is retried by name,
+// a package-qualified name is looked up in the directory of that name,
 // and a name shared by one production definition and only copies (testdata,
 // fixtures, tests) reads the production one. The note says which applied.
 func resolveReadSelector(workspace graph.WorkspaceGraphs, selector string, budget int, mcp bool) (readMatch, string, error) {
 	matches := matchReadSelector(workspace, selector)
 	var notes []string
-	if path, name, qualified := strings.CutLast(selector, "::"); len(matches) == 0 && qualified && name != "" {
+	if file, name, qualified := strings.CutLast(selector, "::"); len(matches) == 0 && qualified && name != "" {
 		matches = matchReadSelector(workspace, name)
 		if len(matches) > 0 {
-			notes = append(notes, fmt.Sprintf("%s is not in %s; resolved by name", name, path))
+			notes = append(notes, fmt.Sprintf("%s is not in %s; resolved by name", name, file))
 		}
+	}
+	if len(matches) == 0 {
+		matches = matchPackageSelector(workspace, selector)
 	}
 	slices.SortFunc(matches, func(a, b readMatch) int { return strings.Compare(a.id, b.id) })
 	if len(matches) > 1 {

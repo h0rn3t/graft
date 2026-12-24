@@ -46,9 +46,6 @@ const (
 	toolLedgerSessions = 20
 )
 
-// toolsAlwaysListed are never hidden, whatever the record says.
-var toolsAlwaysListed = []string{"graft_find_code", "graft_read_symbol"}
-
 // hookRawSearchCall marks a nudge's first later call as another raw search.
 const hookRawSearchCall = "search"
 
@@ -145,7 +142,7 @@ func (ledger *pushLedger) recordTools(id string, used []string) bool {
 
 // hidden returns the tools of catalog that none of the last toolAuditSessions
 // recorded sessions called, once that many are recorded; it never hides
-// toolsAlwaysListed.
+// one the server instructions send the agent to.
 func (ledger *pushLedger) hidden(catalog []string) []string {
 	if ledger.Tools == nil || len(ledger.Tools.Sessions) < toolAuditSessions {
 		return nil
@@ -154,7 +151,7 @@ func (ledger *pushLedger) hidden(catalog []string) []string {
 	var hidden []string
 	for _, tool := range catalog {
 		used := slices.ContainsFunc(recent, func(session toolSession) bool { return slices.Contains(session.Used, tool) })
-		if !used && !slices.Contains(toolsAlwaysListed, tool) {
+		if !used && !strings.Contains(mcpInstructionsText, tool) {
 			hidden = append(hidden, tool)
 		}
 	}

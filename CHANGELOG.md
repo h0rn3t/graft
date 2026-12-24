@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Changed
+
+- The graft block in `AGENTS.md` and the other instruction files is under half its former size and names the MCP tool next to each CLI command.
+- Claude Code holds back a whole-file `cat` only from 32 KB, not 8 KB, and never when the command also does other work: the extra turn cost more than it saved.
+- MCP `graft_trace_calls` past depth 1 names each depth and file once, as headers, instead of on every line.
+- `graft map` no longer lists test, testdata, generated or vendored symbols as hubs and hotspots; its totals still count them.
+
+### Fixed
+
+- **The prompt hook works in VS Code again.** The open-file and selection notes the extension adds to a prompt were searched with it, and pushed almost every match under the weak-match limit.
+- MCP tools that graft's own instructions name are never hidden from `tools/list`; an agent was told to call `graft_trace_calls` without having it.
+- A build of an edited checkout no longer points the machine-wide hooks at its own binary.
+- The home directory is no longer refreshed as a wired repository, which wrote graft's line to `~/CLAUDE.md` and so into every project below it. Delete the line there if you have it.
+- `graft read pkg.Name` and MCP `graft_read_symbol` resolve a package-qualified name, as `graft callers` does.
+
 ## 0.8.6 - 2026-12-24
 
 ### Changed

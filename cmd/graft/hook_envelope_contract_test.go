@@ -96,3 +96,35 @@ func TestEmitHookContextStaysUnderTheInlineLimit(t *testing.T) {
 		})
 	}
 }
+
+// TestHookPromptIgnoresEditorContext checks that the note an editor puts in
+// front of a prompt neither reaches the search nor hides the prompt from it.
+func TestHookPromptIgnoresEditorContext(t *testing.T) {
+	const (
+		question  = "verify the authentication flow"
+		opened    = "<ide_opened_file>The user opened the file /repo/AGENTS.md in the IDE. This may or may not be related to the current task.</ide_opened_file>"
+		selection = "<ide_selection>The user selected the lines 1 to 2 from /repo/a.go:\nfunc a() {}\n</ide_selection>"
+	)
+	for _, tt := range []struct{ name, prompt, want string }{
+		{"opened file", opened + "\n" + question, question},
+		{"selection", selection + "\n" + question, question},
+		{"both", opened + "\n" + selection + "\n" + question, question},
+		{"tag named in the prompt", "why does verify see <ide_selection> tags?", "why does verify see <ide_selection> tags?"},
+		{"nothing but context", opened, ""},
+		{"short prompt after context", opened + "\nfix it", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ask := hookAsk
+			t.Cleanup(func() { hookAsk = ask })
+			got := ""
+			hookAsk = func(_ context.Context, _, _, prompt, _ string, _ io.Writer) (graph.AskResult, bool) {
+				got = prompt
+				return graph.AskResult{}, false
+			}
+			handleHookPrompt(t.Context(), hookInput{"session_id": "s", "prompt": tt.prompt}, t.TempDir(), io.Discard, io.Discard)
+			if got != tt.want {
+				t.Errorf("handleHookPrompt(%q) searched for %q, want %q", tt.prompt, got, tt.want)
+			}
+		})
+	}
+}

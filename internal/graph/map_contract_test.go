@@ -120,3 +120,26 @@ func sameStrings(got, want []string) bool {
 	}
 	return true
 }
+
+func TestBuildRepoMapHubsSkipCopies(t *testing.T) {
+	real, golden := mapSymbolNode("src/a.ts", "real"), mapSymbolNode("src/testdata/a.ts", "golden")
+	generated := mapSymbolNode("src/a.pb.ts", "generated")
+	generated.Generated = true
+	wiring := GraphV1{Nodes: []NodeV1{mapFileNode("src/a.ts", 1), real, golden, generated}}
+	for _, target := range []string{real.ID, golden.ID, golden.ID, generated.ID, generated.ID} {
+		wiring.Edges = append(wiring.Edges, EdgeV1{Source: "caller", Target: target, Relation: "calls"})
+	}
+	result := BuildRepoMap(wiring, RepoMapOptions{})
+	var dirHubs []Hub
+	for _, dir := range result.Dirs {
+		dirHubs = append(dirHubs, dir.Hubs...)
+	}
+	for _, hubs := range [][]Hub{result.Hotspots, dirHubs} {
+		if len(hubs) != 1 || hubs[0].Name != "real" {
+			t.Errorf("BuildRepoMap() hubs = %+v, want only real", hubs)
+		}
+	}
+	if result.Totals.Symbols != 3 {
+		t.Errorf("BuildRepoMap() symbols = %d, want copies still counted: 3", result.Totals.Symbols)
+	}
+}

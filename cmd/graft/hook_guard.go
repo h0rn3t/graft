@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -18,7 +19,7 @@ import (
 const (
 	// hookGuardMinBytes is the file size from which a denial pays for itself:
 	// below it the extra turn costs more than the signatures save.
-	hookGuardMinBytes = 8 << 10
+	hookGuardMinBytes = 32 << 10
 	// hookGuardLimit caps the held-back commands one session remembers.
 	hookGuardLimit = 64
 )
@@ -36,6 +37,13 @@ func handleHookPreTool(input hookInput, root string, stdout io.Writer) {
 	if strings.ContainsAny(command, "|>") || !mcpGraphAvailable(hookContextDir(root)) {
 		return
 	}
+	// Denying a chain would also hold back its other commands, whose output
+	// then costs a turn of its own.
+	for _, words := range hookPipelineHeads(root, command) {
+		if !slices.Contains(hookWholeFileReaders, filepath.Base(words[0])) {
+			return
+		}
+	}
 	file := hookShellRead(root, cmp.Or(input.string("cwd"), root), command, hookWholeFileReaders, sync.OnceValue(func() map[string]graph.FingerprintFile {
 		files := hookIndexedFiles(root)
 		maps.DeleteFunc(files, func(_ string, file graph.FingerprintFile) bool { return file.Size < hookGuardMinBytes })
@@ -46,7 +54,7 @@ func handleHookPreTool(input hookInput, root string, stdout io.Writer) {
 	}
 	reason := fmt.Sprintf("[graft] Held back: %[1]q is large and graft has it indexed. Call graft_file_api {\"file\":%[1]q} for its signatures and spans "+
 		"(CLI: graft skeleton), then graft_read_symbol for the definitions you need, several at once with also (CLI: graft read <symbol> --also <symbol>). "+
-		"Run any other commands of this call without it. If you need the whole text, send the same command again and it will run.", file)
+		"If you need the whole text, send the same command again and it will run.", file)
 	sum := sha256.Sum256([]byte(command))
 	hash := hex.EncodeToString(sum[:8])
 	held := false

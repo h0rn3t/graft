@@ -113,9 +113,7 @@ func traceWorkspaceSnapshot(workspace graph.WorkspaceGraphs, symbol string, dire
 				lines = append(lines, looseNote(direction, match.Name, len(matches)))
 				continue
 			}
-			for _, hit := range results[index].hits {
-				lines = append(lines, edgeHitLine(hit, direction, depth))
-			}
+			lines = append(lines, edgeHitLines(results[index].hits, direction, depth)...)
 		}
 		if work != nil {
 			work.cover(child.Name, results)

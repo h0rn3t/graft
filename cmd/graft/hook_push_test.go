@@ -472,7 +472,7 @@ func toolSessions(n int, used ...string) []toolSession {
 }
 
 func TestPushLedgerHiddenTools(t *testing.T) {
-	catalog := []string{"graft_find_code", "graft_read_symbol", "graft_find_all", "graft_check_freshness"}
+	catalog := []string{"graft_find_code", "graft_read_symbol", "graft_find_all", "graft_trace_calls", "graft_file_api", "graft_repo_map", "graft_check_freshness"}
 	used := []string{"graft_find_all"}
 	for _, tc := range []struct {
 		name     string
@@ -482,7 +482,7 @@ func TestPushLedgerHiddenTools(t *testing.T) {
 		{"no record", nil, nil},
 		{"nine sessions hide nothing", toolSessions(9, used...), nil},
 		{"ten sessions hide the unused", toolSessions(10, used...), []string{"graft_check_freshness"}},
-		{"protected tools never hide", toolSessions(10), []string{"graft_find_all", "graft_check_freshness"}},
+		{"tools the instructions name never hide", toolSessions(10), []string{"graft_check_freshness"}},
 		{"a use in the last ten keeps a tool", append(toolSessions(10, used...)[:9], toolSession{ID: "x", Used: []string{"graft_check_freshness"}}), nil},
 		{"a use before the last ten does not", append([]toolSession{{ID: "old", Used: []string{"graft_check_freshness"}}}, toolSessions(10, used...)...), []string{"graft_check_freshness"}},
 	} {

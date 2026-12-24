@@ -42,13 +42,34 @@ func stampIsCurrent(stamp *wiringStamp, repo, current string) bool {
 	}
 	options := stampedOptions(stamp)
 	home, err := os.UserHomeDir()
-	return !hosts.HasLegacyShim(repo, home, stamp.Hosts, options.Hooks, options.Global && err == nil)
+	return !hosts.HasLegacyShim(repo, home, stamp.Hosts, options.Hooks, options.Global && !uncommitted(current) && err == nil)
+}
+
+// uncommitted reports whether version is a build of an edited checkout. Such a
+// binary is often a throwaway, so it must not put its path into the
+// machine-wide hooks every other repository runs.
+func uncommitted(version string) bool {
+	return strings.HasSuffix(version, "+dirty")
+}
+
+// isHome reports whether repo is the user's home directory. Its
+// .claude/settings.json holds the user-level hooks, which look like a wired
+// repository, and a CLAUDE.md written there reaches every project below it.
+func isHome(repo string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return false
+	}
+	homeInfo, homeErr := os.Stat(home)
+	repoInfo, repoErr := os.Stat(repo)
+	return homeErr == nil && repoErr == nil && os.SameFile(homeInfo, repoInfo)
 }
 
 // ReconcileWiring refreshes stale host wiring and records the choices it used.
 // It merges stamped host intent with hosts found on disk, then calls rewrite
 // with the saved options. Missing option values default to true, except that
-// machine-wide writes need a stamp that asked for them. Concurrent startups in
+// machine-wide writes need a stamp that asked for them and a build of
+// committed code. The home directory is never refreshed as a repository. Concurrent startups in
 // one repository serialize on a lock in the cache directory; one that cannot
 // take it within a moment leaves the refresh to the holder. The returned
 // startup note is empty when no refresh is needed or any step fails.
@@ -58,7 +79,7 @@ func ReconcileWiring(
 	wired func(string) ([]string, error),
 	rewrite func(string, []string, WiringOptions) error,
 ) string {
-	if wired == nil || rewrite == nil {
+	if wired == nil || rewrite == nil || isHome(repo) {
 		return ""
 	}
 	cacheDir := hosts.ContextCacheDir(repo, contextDir)
@@ -95,12 +116,14 @@ func ReconcileWiring(
 		return ""
 	}
 	options := stampedOptions(stamp)
-	if err := rewrite(repo, slices.Clone(ids), options); err != nil {
+	applied := options
+	applied.Global = options.Global && !uncommitted(current)
+	if err := rewrite(repo, slices.Clone(ids), applied); err != nil {
 		return ""
 	}
 	_ = WriteWiringStamp(repo, contextDir, current, ids, options, now) // retry on the next startup if persistence fails
 	scope := ""
-	if options.Global && slices.Contains(ids, "agents") {
+	if applied.Global && slices.Contains(ids, "agents") {
 		scope = " (including this machine's ~/.codex config)"
 	}
 	from := "unwired"

@@ -60,6 +60,7 @@ func TestReadSymbolContract(t *testing.T) {
 		{selector: "shared", want: "ambiguous", wantErr: true},
 		{selector: "Alpha", want: "no exact symbol", wantErr: true},
 		{selector: "Alpha", want: "(Did you mean alpha?)", wantErr: true},
+		{selector: "src.alpha", want: "return 1;"},
 		{selector: "wrong.alpha", want: "(Did you mean alpha?)", wantErr: true},
 		{selector: "src/two.ts::alpha", want: "alpha is not in src/two.ts; resolved by name"},
 		{selector: "src/one.ts", want: "no exact symbol", wantErr: true},

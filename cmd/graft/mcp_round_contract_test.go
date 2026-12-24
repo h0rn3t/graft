@@ -165,3 +165,33 @@ func TestMCPTraceCallsCapsWideTypeContract(t *testing.T) {
 		t.Errorf("mcpCall(graft_trace_calls, Small out) = (%q, isError %t), want every edge and no remainder note", whole.text, whole.isError)
 	}
 }
+
+// TestMCPTraceGroupsDeepWalks checks that a walk past depth one names each
+// depth and file once, and that a one-level walk keeps a pointer per line.
+func TestMCPTraceGroupsDeepWalks(t *testing.T) {
+	node := func(path, name string) graph.NodeV1 {
+		return graph.NodeV1{ID: path + "#" + name, Name: name, Kind: "function", Path: path, Span: "L1-L3"}
+	}
+	calls := func(source, target graph.NodeV1, line int) graph.EdgeV1 {
+		return graph.EdgeV1{Source: source.ID, Target: target.ID, Relation: "calls", Line: line}
+	}
+	root, a, b, c := node("root.go", "root"), node("one.go", "a"), node("two.go", "b"), node("one.go", "c")
+	deep := node("one.go", "deep")
+	loaded := graph.GraphV1{
+		Nodes: []graph.NodeV1{root, a, b, c, deep},
+		Edges: []graph.EdgeV1{calls(a, root, 2), calls(b, root, 3), calls(c, root, 4), calls(deep, a, 5)},
+	}
+	for _, tt := range []struct {
+		depth any
+		want  string
+	}{
+		{float64(2), "  depth 1\n    one.go\n      calls ← a (L1-L3) at L2\n      calls ← c (L1-L3) at L4\n    two.go\n      calls ← b (L1-L3) at L3\n" +
+			"  depth 2\n    one.go\n      calls ← deep (L1-L3) at L5"},
+		{float64(1), "  calls ← a (one.go:L1-L3) at L2\n  calls ← b (two.go:L1-L3) at L3\n  calls ← c (one.go:L1-L3) at L4"},
+	} {
+		got := traceSnapshot("root", map[string]any{"depth": tt.depth}, &loaded, &traceWork{ctx: t.Context(), remaining: -1, paths: make(map[string]struct{})}).text
+		if !strings.HasSuffix(got, tt.want) {
+			t.Errorf("traceSnapshot(root, depth %v) = %q, want it to end with %q", tt.depth, got, tt.want)
+		}
+	}
+}

@@ -328,3 +328,58 @@ func TestReconcileWiringContract(t *testing.T) {
 		})
 	}
 }
+
+// TestReconcileWiringLeavesHomeAlone checks that the home directory, whose
+// .claude/settings.json holds graft's user-level hooks, is not taken for a
+// wired repository: a CLAUDE.md written there reaches every project below it.
+func TestReconcileWiringLeavesHomeAlone(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	got := ReconcileWiring(home, "", "2.0.0", time.Now(),
+		func(string) ([]string, error) { return []string{"claude"}, nil },
+		func(string, []string, WiringOptions) error {
+			t.Error("ReconcileWiring(home) rewrote the wiring, want it left alone")
+			return nil
+		})
+	if got != "" {
+		t.Errorf("ReconcileWiring(home) = %q, want no note", got)
+	}
+}
+
+// TestReconcileWiringKeepsUncommittedBuildsLocal checks that a build of an
+// edited checkout never points the machine-wide hooks at itself, and that the
+// next release still does.
+func TestReconcileWiringKeepsUncommittedBuildsLocal(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	root := t.TempDir()
+	options := WiringOptions{Global: true, MCP: true, Hooks: true, Statusline: true}
+	if err := WriteWiringStamp(root, "", "2.0.0", []string{"claude"}, options, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		version    string
+		wantGlobal bool
+	}{
+		{"2.0.0+dirty", false},
+		{"2.0.0", true},
+	} {
+		writes := 0
+		note := ReconcileWiring(root, "", tt.version, time.Now(),
+			func(string) ([]string, error) { return []string{"claude"}, nil },
+			func(_ string, _ []string, got WiringOptions) error {
+				writes++
+				want := options
+				want.Global = tt.wantGlobal
+				if got != want {
+					t.Errorf("ReconcileWiring(%s) options = %+v, want %+v", tt.version, got, want)
+				}
+				return nil
+			})
+		if writes != 1 || note == "" {
+			t.Errorf("ReconcileWiring(%s) = (%q, %d writes), want one refresh", tt.version, note, writes)
+		}
+	}
+}

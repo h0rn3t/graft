@@ -46,8 +46,8 @@ func indexSizedFiles(t *testing.T, root string) {
 	t.Helper()
 	indexFiles(t, root, "internal/large.go", "small.go")
 	fingerprint := graph.ReadFingerprintScope(filepath.Join(root, "graft"))
-	fingerprint.Files["internal/large.go"] = graph.FingerprintFile{Size: 8192, MTimeMS: 1, Hash: "h"}
-	fingerprint.Files["small.go"] = graph.FingerprintFile{Size: 8191, MTimeMS: 1, Hash: "h"}
+	fingerprint.Files["internal/large.go"] = graph.FingerprintFile{Size: 32768, MTimeMS: 1, Hash: "h"}
+	fingerprint.Files["small.go"] = graph.FingerprintFile{Size: 32767, MTimeMS: 1, Hash: "h"}
 	data, err := jsonv2.Marshal(fingerprint)
 	if err != nil {
 		t.Fatal(err)
@@ -70,9 +70,11 @@ func TestHookGuardContract(t *testing.T) {
 	}{
 		{"cat", "cat internal/large.go", true},
 		{"cat with line numbers", "cat -n internal/large.go", true},
-		{"later in a chain", "git status; cd internal && cat large.go", true},
+		{"after cd", "cd internal && cat large.go", true},
 		{"after a small file", "cat small.go internal/large.go", true},
 
+		{"chained after other work", "git status; cat internal/large.go", false},
+		{"chained before other work", "cat internal/large.go; ls", false},
 		{"small file", "cat small.go", false},
 		{"unindexed file", "cat README.md", false},
 		{"filtered", "cat internal/large.go | wc -l", false},
