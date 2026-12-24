@@ -560,7 +560,8 @@ func askDepth(opts callersOptions, limit float64) float64 {
 // splitRunnersUp keeps the first limit hits of an answer ranked to askDepth and
 // sets the rest aside as runners-up, which only a ranked answer names.
 func splitRunnersUp(opts callersOptions, result *graph.AskResult, limit float64) {
-	if askDepth(opts, limit) == limit || len(result.Hits) <= int(limit) {
+	// Written so that a NaN limit returns: converting it to int is platform-dependent.
+	if !(askDepth(opts, limit) > limit) || len(result.Hits) <= int(limit) {
 		return
 	}
 	rest := result.Hits[int(limit):]
