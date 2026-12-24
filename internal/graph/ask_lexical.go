@@ -270,7 +270,7 @@ func askScoreTS(query []string, doc AskCounts, idf map[string]float64) float64 {
 func askBM25TS(query []string, doc AskCounts, idf map[string]float64, length int, average float64) float64 {
 	const (
 		k1 = 1.2
-		b  = 0.75
+		b  = 0.3
 	)
 	if average == 0 || math.IsNaN(average) {
 		average = 1
@@ -1032,8 +1032,8 @@ func askFileFirstRoundRobin(groups []string, values []*AskHit, limit float64) []
 
 // ── lexical() ────────────────────────────────────────────────────────────────
 
-// askLexical ranks the graph's nodes against query exactly as the TypeScript
-// lexical() does.
+// askLexical ranks the graph's nodes against query: their lexical evidence,
+// weighted by question coverage, plus their closeness in the graph.
 func askLexical(wiring GraphV1, query string, limit float64, prefix string, opts AskOptions) AskResult {
 	fileFirst, fileComplement, fileTopLock := askFileOptions(opts)
 	includeRankingMetadata := opts.IncludeRankingMetadata
@@ -1178,10 +1178,16 @@ func askLexical(wiring GraphV1, query string, limit float64, prefix string, opts
 	if fileComplement {
 		fileQueryWeights = askNormalizedQueryWeights(q, idf, defaultIDF)
 	}
+	// Coverage keeps one common word repeated in a short name from outranking a
+	// symbol that matches most of the question.
 	lexicalTotal := func(doc askLexDoc) float64 {
-		return (float64(askScoreTS(q, doc.name, idf)*3) +
+		total := float64(askScoreTS(q, doc.name, idf)*3) +
 			float64(askScoreTS(q, doc.path, idf)*2) +
-			askBM25TS(q, doc.body, idf, askBagLength(doc.body), averageBodyLength)) * testFactor(doc.node.Path)
+			askBM25TS(q, doc.body, idf, askBagLength(doc.body), averageBodyLength)
+		if total == 0 {
+			return 0 // most symbols match nothing: skip the coverage they would not use
+		}
+		return total * askMatchedIDFShare(q, []AskCounts{doc.name, doc.path, doc.body}, idf, defaultIDF) * testFactor(doc.node.Path)
 	}
 	recordMatches := func(doc askLexDoc, total float64) {
 		if !fileComplement {

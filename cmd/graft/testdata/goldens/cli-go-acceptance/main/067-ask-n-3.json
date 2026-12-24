@@ -10,7 +10,7 @@
   "env": {},
   "inputs": {},
   "status": 0,
-  "stdout": "{\n  \"query\": \"store\",\n  \"mode\": \"lexical\",\n  \"hits\": [\n    {\n      \"kind\": \"symbol\",\n      \"title\": \"openStore · function\",\n      \"pointer\": \"src/store.ts:L7-L7\",\n      \"snippet\": \"function openStore(): Store\",\n      \"score\": 1.5\n    },\n    {\n      \"kind\": \"symbol\",\n      \"title\": \"storeKeys · function\",\n      \"pointer\": \"src/store_util.ts:L2-L2\",\n      \"snippet\": \"function storeKeys(): string[]\",\n      \"score\": 1.1473656625015047\n    },\n    {\n      \"kind\": \"symbol\",\n      \"title\": \"store_util.ts · file\",\n      \"pointer\": \"src/store_util.ts\",\n      \"snippet\": \"\",\n      \"score\": 1.1376943544697282\n    }\n  ],\n  \"coverage\": 1,\n  \"coverageStrong\": 1\n}\n",
+  "stdout": "{\n  \"query\": \"store\",\n  \"mode\": \"lexical\",\n  \"hits\": [\n    {\n      \"kind\": \"symbol\",\n      \"title\": \"openStore · function\",\n      \"pointer\": \"src/store.ts:L7-L7\",\n      \"snippet\": \"function openStore(): Store\",\n      \"score\": 1.5\n    },\n    {\n      \"kind\": \"symbol\",\n      \"title\": \"storeKeys · function\",\n      \"pointer\": \"src/store_util.ts:L2-L2\",\n      \"snippet\": \"function storeKeys(): string[]\",\n      \"score\": 1.1401088866075761\n    },\n    {\n      \"kind\": \"symbol\",\n      \"title\": \"store_util.ts · file\",\n      \"pointer\": \"src/store_util.ts\",\n      \"snippet\": \"\",\n      \"score\": 1.1038162984863007\n    }\n  ],\n  \"coverage\": 1,\n  \"coverageStrong\": 1\n}\n",
   "stderr": "",
   "files": {},
   "checkFiles": false

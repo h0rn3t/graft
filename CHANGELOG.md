@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+- `graph-quality --questions <file>` scores ranked retrieval against reviewed questions: the share answered in the first 1, 5 and 15 hits, the mean reciprocal rank, and the misses. The repository ships 40 questions about itself and 30 about golang.org/x/tools.
+
+### Changed
+
+- **`graft ask` and MCP `graft_find_code` miss less often.** A symbol's score now depends on how much of the question it matches, so a short name repeating one common word no longer outranks the function that answers the whole question, and long functions lose less for their length. An accepted answer is in the first 5 hits for 29 of 40 questions about graft (25 before) and 22 of 30 about golang.org/x/tools (14 before). A few questions got worse.
+- A ranked text answer without an explicit limit ends with `also ranked:`, the name and location of up to 10 definitions that ranked next, in at most 300 tokens of the answer's budget. JSON, structural and edit-intent answers and the prompt hook do not carry it; pass a limit to leave it out.
+
 ## 0.8.7 - 2026-12-24
 
 ### Changed

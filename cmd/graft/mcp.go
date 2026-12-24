@@ -803,9 +803,9 @@ func mcpCallWithCache(ctx context.Context, root, contextDir, dirOverride, reques
 		return mcpResult{text: text, isError: status != 0}
 	case "graft_find_code":
 		query := mcpString(args["query"])
-		limit := 5
+		limit := "" // the default, which also names the runners-up
 		if value, ok := mcpNumber(args["limit"]); ok {
-			limit = int(value)
+			limit = strconv.Itoa(int(value))
 		}
 		in, scopeNote := mcpScope(contextDir, mcpString(args["in"]), cache)
 		if scopeNote != "" {
@@ -816,7 +816,7 @@ func mcpCallWithCache(ctx context.Context, root, contextDir, dirOverride, reques
 			command: "ask", query: query, root: root, rootSet: true, contextDir: dirOverride,
 			budget: askOpts.budget, intent: askOpts.intent, seen: askOpts.seen, references: askOpts.references,
 			queryNote: askOpts.queryNote,
-			limit:     strconv.Itoa(limit), source: true, full: args["full"] == true, in: in, noRefresh: true,
+			limit:     limit, source: true, full: args["full"] == true, in: in, noRefresh: true,
 			queryCache: cache, mcp: true,
 		})
 	case "graft_find_all":

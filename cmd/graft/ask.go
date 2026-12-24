@@ -15,6 +15,7 @@ import (
 	"github.com/h0rn3t/Graft/internal/graph"
 	"github.com/h0rn3t/Graft/internal/jsonjs"
 	"github.com/h0rn3t/Graft/internal/parallel"
+	"github.com/h0rn3t/Graft/internal/savings"
 	"github.com/h0rn3t/Graft/internal/sourcefiles"
 )
 
@@ -37,6 +38,9 @@ func runAsk(opts callersOptions, stdout, stderr io.Writer) int {
 	}
 	noteQueryRoot(opts)
 	limit := askLimit(opts.limit)
+	if opts.limit == "" && opts.mcp {
+		limit = askMCPLimit
+	}
 	// The refresh and the workspace check read --dir only, as in TypeScript.
 	queryDir := graphDir(root, opts, false)
 	var refresh bytes.Buffer
@@ -59,7 +63,7 @@ func runAsk(opts callersOptions, stdout, stderr io.Writer) int {
 		return writeAskResult(opts, result, stdout, stderr)
 	}
 	result, err := graph.Ask(*loaded, opts.query, graph.AskOptions{
-		Limit:       &limit,
+		Limit:       new(askDepth(opts, limit)),
 		In:          opts.in,
 		NoGraphRank: opts.noGraphRank,
 		Index:       index,
@@ -68,6 +72,7 @@ func runAsk(opts callersOptions, stdout, stderr io.Writer) int {
 		writeDiagnostic(stderr, "✗ %v\n", err)
 		return 1
 	}
+	splitRunnersUp(opts, &result, limit)
 	if opts.intent == "edit" {
 		addAskEditContext(*loaded, &result)
 	}
@@ -377,7 +382,7 @@ func runWorkspaceAsk(root, contextDir string, children []string, opts callersOpt
 		slices.SortStableFunc(group.hits, func(a, b graph.AskHit) int { return cmp.Compare(fileNode(a), fileNode(b)) })
 		projectedHits = append(projectedHits, group.hits)
 	}
-	hits := workspaceRoundRobin(projectedHits, limit)
+	hits := workspaceRoundRobin(projectedHits, askDepth(opts, limit))
 	result := graph.AskResult{Query: opts.query, Mode: "empty", Hits: hits, Distinctive: distinctive}
 	if len(hits) > 0 {
 		result.Mode = "lexical"
@@ -410,6 +415,7 @@ func runWorkspaceAsk(root, contextDir string, children []string, opts callersOpt
 			result.Note = coverage
 		}
 	}
+	splitRunnersUp(opts, &result, limit)
 	if opts.intent == "edit" {
 		addWorkspaceEditContext(root, opts, &result)
 	}
@@ -532,6 +538,38 @@ func missingAskChildren(root string, children []string) string {
 	return strings.Join(missing, ", ")
 }
 
+// askMCPLimit is how many ranked hits graft_find_code shows by default.
+const askMCPLimit = 5
+
+// askRankedDepth is the last rank a text answer names when the caller sets no
+// limit: the hits past the shown ones are pointers, at most askRunnersUp.
+const (
+	askRankedDepth = 15
+	askRunnersUp   = 10
+)
+
+// askDepth is how many hits to rank for an answer that shows limit of them:
+// more when the answer also names the runners-up.
+func askDepth(opts callersOptions, limit float64) float64 {
+	if opts.limit != "" || opts.jsonOutput || opts.intent == "edit" {
+		return limit
+	}
+	return askRankedDepth
+}
+
+// splitRunnersUp keeps the first limit hits of an answer ranked to askDepth and
+// sets the rest aside as runners-up, which only a ranked answer names.
+func splitRunnersUp(opts callersOptions, result *graph.AskResult, limit float64) {
+	if askDepth(opts, limit) == limit || len(result.Hits) <= int(limit) {
+		return
+	}
+	rest := result.Hits[int(limit):]
+	result.Hits = slices.Clip(result.Hits[:int(limit)])
+	if result.Mode == "lexical" {
+		result.RunnersUp = rest[:min(len(rest), askRunnersUp)]
+	}
+}
+
 // askLimit reads --limit as the TypeScript CLI does, with Number(): garbage is
 // NaN, and NaN, zero, fractions and negatives flow into ranking unchanged.
 func askLimit(raw string) float64 {
@@ -632,10 +670,64 @@ func formatAskText(result graph.AskResult, mcp bool) string {
 			}
 			lines = append(lines, "")
 		}
+		lines = append(lines, askRunnerUpLines(result)...)
 		lines = append(lines, askScopeFooterLines(result)...)
 	}
 	body := jsonjs.TrimEnd(strings.Join(lines, "\n"))
 	return body + askEscalationNudge(result, mcp) + "\n"
+}
+
+// askRunnerUpTokens caps the runner-up list, at about 25 tokens a line.
+const askRunnerUpTokens = 300
+
+// askRunnerUpLines names the runners-up the shown hits do not cover already,
+// one line each, within askRunnerUpTokens. File nodes are left out: the list
+// points at definitions.
+func askRunnerUpLines(result graph.AskResult) []string {
+	lines := []string{"also ranked:"}
+	length := savings.Length(lines[0])
+	for _, hit := range result.RunnersUp {
+		name, kind, _ := strings.Cut(hit.Title, " · ")
+		if kind == "file" || slices.ContainsFunc(result.Hits, func(shown graph.AskHit) bool { return askHitShows(shown, name, hit.Pointer) }) {
+			continue
+		}
+		line := "- " + name + "  " + hit.Pointer
+		length += 1 + savings.Length(line)
+		if savings.Tokens(length) > askRunnerUpTokens {
+			break
+		}
+		lines = append(lines, line)
+	}
+	if len(lines) == 1 {
+		return nil
+	}
+	return append(lines, "")
+}
+
+// askHitShows reports whether a printed hit already gives the location of the
+// definition name at pointer, in its method list, or its source, in a complete
+// definition or whole file.
+func askHitShows(shown graph.AskHit, name, pointer string) bool {
+	path, from, to, ok := parseAskPointer(pointer)
+	shownPath, shownFrom, shownTo, shownOK := parseAskPointer(shown.Pointer)
+	if !ok || !shownOK {
+		return false
+	}
+	location := pointer
+	if path == shownPath {
+		location = fmt.Sprintf("L%d-L%d", from, to)
+	}
+	if slices.Contains(strings.Split(shown.Methods, " · "), name+" "+location) {
+		return true
+	}
+	if path != shownPath || shown.Code == "" {
+		return false
+	}
+	footer := shown.Code[strings.LastIndex(shown.Code, "\n")+1:]
+	if strings.HasPrefix(footer, "… (") {
+		return strings.HasPrefix(footer, "… (whole file ")
+	}
+	return shownFrom <= from && to <= shownTo
 }
 
 // askExcerptStartsWith reports whether code opens with the signature, compared

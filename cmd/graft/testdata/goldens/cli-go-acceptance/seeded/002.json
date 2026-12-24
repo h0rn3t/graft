@@ -13,7 +13,7 @@
   },
   "inputs": {},
   "status": 0,
-  "stdout": "1. askLexConcept · struct\n   internal/graph/ask_lexical.go:L79-L83\n   askLexConcept\n\n2. askLexical · function\n   internal/graph/ask_lexical.go:L889-L1586\n   func askLexical(wiring GraphV1, query string, limit float64, prefix string, opts AskOptions) AskResult\n\n3. askConceptPointer · function\n   internal/graph/ask.go:L488-L493\n   func askConceptPointer(concept AskConcept) string\n",
+  "stdout": "1. askLexConcept · struct\n   internal/graph/ask_lexical.go:L79-L83\n   askLexConcept\n\n2. askLexical · function\n   internal/graph/ask_lexical.go:L889-L1586\n   func askLexical(wiring GraphV1, query string, limit float64, prefix string, opts AskOptions) AskResult\n\n3. lexical · function\n   src/ask/ask.ts:L488-L1203\n   function lexical( query: string, corpus: Corpus, limit: number, graphRank: boolean, inPrefix?: string, fileFirst = true, fileComplement = false, fileTopLock = false, includeRankingMetadata = false, ): AskResult\n",
   "stderr": "",
   "files": {}
 }

@@ -200,6 +200,9 @@ type AskResult struct {
 	// Flow is the call chain among the hits, one "call flow:" line for text
 	// output; it is not part of the JSON contract.
 	Flow string `json:"-"`
+	// RunnersUp are the hits ranked right after Hits, which text output names
+	// in one line each; they are not part of the JSON contract.
+	RunnersUp []AskHit `json:"-"`
 }
 
 // AskRankingGroup is one file queue used by file-aware ranking.

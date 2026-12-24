@@ -1,0 +1,262 @@
+{
+  "version": 1,
+  "repository": "golang.org/x/tools",
+  "revision": "v0.51.0",
+  "questions": [
+    {
+      "question": "report a mutex that is copied by value",
+      "group": "held-out",
+      "accepted": [
+        "go/analysis/passes/copylock/copylock.go::run",
+        "go/analysis/passes/copylock/copylock.go::checkCopyLocksAssign",
+        "go/analysis/passes/copylock/copylock.go::checkCopyLocksFunc",
+        "go/analysis/passes/copylock/copylock.go::checkCopyLocksCallExpr",
+        "go/analysis/passes/copylock/copylock.go::lockPath",
+        "go/analysis/passes/copylock/copylock.go::lockPathRhs"
+      ]
+    },
+    {
+      "question": "find statements that can never run after a return or panic",
+      "group": "held-out",
+      "accepted": [
+        "go/analysis/passes/unreachable/unreachable.go::run",
+        "go/analysis/passes/unreachable/unreachable.go::deadState.findDead"
+      ]
+    },
+    {
+      "question": "detect a context whose cancel function is not called on every path",
+      "group": "held-out",
+      "accepted": [
+        "go/analysis/passes/lostcancel/lostcancel.go::run",
+        "go/analysis/passes/lostcancel/lostcancel.go::runFunc",
+        "go/analysis/passes/lostcancel/lostcancel.go::lostCancelPath"
+      ]
+    },
+    {
+      "question": "check that format verbs match the types of the arguments",
+      "group": "held-out",
+      "accepted": [
+        "go/analysis/passes/printf/printf.go::checkPrintf",
+        "go/analysis/passes/printf/printf.go::okPrintfArg",
+        "go/analysis/passes/printf/types.go::matchArgType"
+      ]
+    },
+    {
+      "question": "reorder struct fields so the struct takes less memory",
+      "group": "held-out",
+      "accepted": [
+        "go/analysis/passes/fieldalignment/fieldalignment.go::fieldalignment",
+        "go/analysis/passes/fieldalignment/fieldalignment.go::optimalOrder"
+      ]
+    },
+    {
+      "question": "add missing imports to a source file and drop the unused ones",
+      "group": "held-out",
+      "accepted": [
+        "imports/forward.go::Process",
+        "internal/imports/imports.go::Process",
+        "internal/imports/imports.go::FixImports",
+        "internal/imports/fix.go::getFixes",
+        "internal/imports/fix.go::getFixesWithSource",
+        "internal/imports/fix.go::fixImportsDefault",
+        "internal/imports/fix.go::pass.fix"
+      ]
+    },
+    {
+      "question": "split a text archive into the files it contains",
+      "group": "held-out",
+      "accepted": [
+        "txtar/archive.go::Parse",
+        "txtar/archive.go::ParseFile"
+      ]
+    },
+    {
+      "question": "print the difference between two texts in unified format",
+      "group": "held-out",
+      "accepted": [
+        "internal/diff/unified.go::Unified",
+        "internal/diff/unified.go::ToUnified",
+        "internal/diff/unified.go::toUnified",
+        "internal/diff/unified.go::unified.String"
+      ]
+    },
+    {
+      "question": "which functions of a program are unreachable from main",
+      "group": "held-out",
+      "accepted": [
+        "cmd/deadcode/deadcode.go::main",
+        "go/callgraph/rta/rta.go::Analyze"
+      ]
+    },
+    {
+      "question": "replace a function call with the body of the function",
+      "group": "held-out",
+      "accepted": [
+        "internal/refactor/inline/inline.go::Inline",
+        "internal/refactor/inline/inline.go::state.inline",
+        "internal/refactor/inline/inline.go::state.inlineCall"
+      ]
+    },
+    {
+      "question": "names used in an expression but declared outside it",
+      "group": "held-out",
+      "accepted": [
+        "internal/astutil/free/free.go::Names",
+        "internal/refactor/inline/inline.go::freeVars"
+      ]
+    },
+    {
+      "question": "find the smallest syntax node that contains a selected range",
+      "group": "held-out",
+      "accepted": [
+        "go/ast/astutil/enclosing.go::PathEnclosingInterval"
+      ]
+    },
+    {
+      "question": "read the output of go test coverage",
+      "group": "held-out",
+      "accepted": [
+        "cover/profile.go::ParseProfiles",
+        "cover/profile.go::ParseProfilesFromReader"
+      ]
+    },
+    {
+      "question": "convert old slide files to markdown",
+      "group": "held-out",
+      "accepted": [
+        "cmd/present2md/main.go::main",
+        "cmd/present2md/main.go::convert"
+      ]
+    },
+    {
+      "question": "compute which basic blocks dominate others",
+      "group": "held-out",
+      "accepted": [
+        "go/ssa/dom.go::buildDomTree",
+        "go/ssa/dom.go::BasicBlock.Dominates"
+      ]
+    },
+    {
+      "question": "turn local variables in memory into registers with phi nodes",
+      "group": "held-out",
+      "accepted": [
+        "go/ssa/lift.go::lift"
+      ]
+    },
+    {
+      "question": "retry a file rename when windows reports a temporary error",
+      "group": "held-out",
+      "accepted": [
+        "internal/robustio/robustio.go::Rename",
+        "internal/robustio/robustio_flaky.go::rename",
+        "internal/robustio/robustio_flaky.go::retry"
+      ]
+    },
+    {
+      "question": "find cycles in a directed graph as strongly connected components",
+      "group": "held-out",
+      "accepted": [
+        "internal/graph/scc.go::SCCs",
+        "cmd/digraph/digraph.go::digraph.sccs"
+      ]
+    },
+    {
+      "question": "goroutine started in a loop captures the iteration variable",
+      "group": "held-out",
+      "accepted": [
+        "go/analysis/passes/loopclosure/loopclosure.go::run",
+        "go/analysis/passes/loopclosure/loopclosure.go::reportCaptured",
+        "go/analysis/passes/loopclosure/loopclosure.go::goInvoke"
+      ]
+    },
+    {
+      "question": "generate a String method for integer constants",
+      "group": "held-out",
+      "accepted": [
+        "cmd/stringer/stringer.go::main",
+        "cmd/stringer/stringer.go::Generator.generate",
+        "cmd/stringer/stringer.go::Generator.buildOneRun",
+        "cmd/stringer/stringer.go::Generator.buildMultipleRuns",
+        "cmd/stringer/stringer.go::Generator.buildMap"
+      ]
+    },
+    {
+      "question": "run go list and turn its json into packages",
+      "group": "held-out",
+      "accepted": [
+        "go/packages/golist.go::goListDriver",
+        "go/packages/golist.go::golistState.createDriverResponse"
+      ]
+    },
+    {
+      "question": "write the fixes suggested by analyzers to disk",
+      "group": "held-out",
+      "accepted": [
+        "internal/analysis/driverutil/fix.go::ApplyFixes"
+      ]
+    },
+    {
+      "question": "parse a goroutine dump",
+      "group": "held-out",
+      "accepted": [
+        "internal/jsonrpc2/stack/parse.go::Parse",
+        "internal/jsonrpc2/stack/parse.go::parseGoroutine",
+        "internal/jsonrpc2/stack/process.go::Process"
+      ]
+    },
+    {
+      "question": "encode the location of an exported object inside its package as a string",
+      "group": "held-out",
+      "accepted": [
+        "go/types/objectpath/objectpath.go::For",
+        "go/types/objectpath/objectpath.go::Encoder.For"
+      ]
+    },
+    {
+      "question": "response body used before the error is checked",
+      "group": "held-out",
+      "accepted": [
+        "go/analysis/passes/httpresponse/httpresponse.go::run"
+      ]
+    },
+    {
+      "question": "malformed json tag on a struct field",
+      "group": "held-out",
+      "accepted": [
+        "go/analysis/passes/structtag/structtag.go::run",
+        "go/analysis/passes/structtag/structtag.go::checkCanonicalFieldTag",
+        "go/analysis/passes/structtag/structtag.go::validateStructTag"
+      ]
+    },
+    {
+      "question": "which directories are ignored when scanning GOPATH for packages",
+      "group": "held-out",
+      "accepted": [
+        "internal/gopathwalk/walk.go::walker.shouldSkipDir",
+        "internal/gopathwalk/walk.go::walker.getIgnoredDirs"
+      ]
+    },
+    {
+      "question": "kill a go command that hangs",
+      "group": "held-out",
+      "accepted": [
+        "internal/gocommand/invoke.go::handleHangingGoCommand",
+        "internal/gocommand/invoke.go::runCmdContext"
+      ]
+    },
+    {
+      "question": "merge the edits of two people to the same file",
+      "group": "held-out",
+      "accepted": [
+        "internal/diff/merge.go::Merge"
+      ]
+    },
+    {
+      "question": "build a call graph from interface types alone, without whole program flow",
+      "group": "held-out",
+      "accepted": [
+        "go/callgraph/cha/cha.go::CallGraph"
+      ]
+    }
+  ]
+}

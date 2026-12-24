@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -18,13 +19,13 @@ func main() {
 func run(args []string, stdout, stderr io.Writer) int {
 	for _, arg := range args {
 		if arg == "--help" || arg == "-h" {
-			if _, err := fmt.Fprintln(stdout, "Usage: graph-quality [graph-path] [--json] [--strict]\n       graph-quality <fixture-root> --oracle <manifest.json> [--json] [--strict]"); err != nil {
+			if _, err := fmt.Fprintln(stdout, "Usage: graph-quality [graph-path] [--json] [--strict]\n       graph-quality <fixture-root> --oracle <manifest.json> [--json] [--strict]\n       graph-quality [graph-path] --questions <questions.json> [--json]"); err != nil {
 				return 2
 			}
 			return 0
 		}
 	}
-	arg, jsonOutput, strict, oraclePath, err := parseArgs(args)
+	arg, jsonOutput, strict, oraclePath, questionsPath, err := parseArgs(args)
 	if err != nil {
 		diagnostic(stderr, "%v\n", err)
 		return 2
@@ -41,6 +42,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		diagnostic(stderr, "failed to read graph at %s: %v\n", path, err)
 		return 2
+	}
+	if questionsPath != "" {
+		return runQuestions(graph, path, questionsPath, jsonOutput, stdout, stderr)
 	}
 	report := graphquality.Analyze(graph, path)
 	if jsonOutput {
@@ -59,6 +63,37 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if strict && !report.Invariants.OK {
 		return 1
+	}
+	return 0
+}
+
+func runQuestions(graph graphquality.Graph, graphPath, path string, jsonOutput bool, stdout, stderr io.Writer) int {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		diagnostic(stderr, "read questions: %v\n", err)
+		return 2
+	}
+	set, err := graphquality.DecodeQuestions(bytes.NewReader(data))
+	if err != nil {
+		diagnostic(stderr, "%v\n", err)
+		return 2
+	}
+	report, err := graphquality.EvaluateRetrieval(graph, graphquality.LoadAskIndex(graphPath), set)
+	if err != nil {
+		diagnostic(stderr, "evaluate questions: %v\n", err)
+		return 2
+	}
+	text := report.Human()
+	if jsonOutput {
+		data, err := json.MarshalIndent(report, "", "  ")
+		if err != nil {
+			diagnostic(stderr, "encode retrieval report: %v\n", err)
+			return 2
+		}
+		text = string(data) + "\n"
+	}
+	if _, err := io.WriteString(stdout, text); err != nil {
+		return 2
 	}
 	return 0
 }
@@ -159,12 +194,13 @@ func firstError(first, second error) error {
 	return second
 }
 
-func parseArgs(args []string) (string, bool, bool, string, error) {
+func parseArgs(args []string) (string, bool, bool, string, string, error) {
 	arg := "."
 	argSet := false
 	jsonOutput := false
 	strict := false
 	oraclePath := ""
+	questionsPath := ""
 	for i := 0; i < len(args); i++ {
 		value := args[i]
 		switch value {
@@ -174,17 +210,26 @@ func parseArgs(args []string) (string, bool, bool, string, error) {
 			strict = true
 		case "--oracle":
 			if oraclePath != "" || i+1 >= len(args) || strings.HasPrefix(args[i+1], "--") {
-				return "", false, false, "", fmt.Errorf("--oracle requires one manifest path")
+				return "", false, false, "", "", fmt.Errorf("--oracle requires one manifest path")
 			}
 			i++
 			oraclePath = args[i]
+		case "--questions":
+			if questionsPath != "" || i+1 >= len(args) || strings.HasPrefix(args[i+1], "--") {
+				return "", false, false, "", "", fmt.Errorf("--questions requires one question set path")
+			}
+			i++
+			questionsPath = args[i]
 		default:
 			if argSet {
-				return "", false, false, "", fmt.Errorf("unexpected argument %q", value)
+				return "", false, false, "", "", fmt.Errorf("unexpected argument %q", value)
 			}
 			arg = value
 			argSet = true
 		}
 	}
-	return arg, jsonOutput, strict, oraclePath, nil
+	if questionsPath != "" && (oraclePath != "" || strict) {
+		return "", false, false, "", "", fmt.Errorf("--questions cannot be combined with --oracle or --strict")
+	}
+	return arg, jsonOutput, strict, oraclePath, questionsPath, nil
 }

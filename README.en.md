@@ -380,7 +380,7 @@ These configs are user-level, so they apply to **every** repo you open with that
 
 | Tool | Takes | What it's for |
 |---|---|---|
-| `graft_find_code` | a question; optionally `limit` (default 5), `budget`, `full`, `intent`, `in`, `seen` | Ranked nodes with file:line, source inlined — whole definitions while the budget lasts, opening with the call flow among them — usually the full answer, no follow-up read needed. |
+| `graft_find_code` | a question; optionally `limit` (default 5), `budget`, `full`, `intent`, `in`, `seen` | Ranked nodes with file:line, source inlined — whole definitions while the budget lasts, opening with the call flow among them — usually the full answer, no follow-up read needed. Without `limit`, it ends with the names and locations of up to 10 definitions that ranked next. |
 | `graft_read_symbol` | an exact symbol or `path::name`; optionally `also`, `budget`, `include_callees` and `seen` | Complete source, current span and source hash, plus the signatures of same-directory callees within the budget; `also: [...]` reads up to eight symbols in one call under one budget, opening with the call flow when they call one another. |
 | `graft_file_api` | a file path or a unique basename, optional `also`, `view` (`full` or `compact`), `budget`, `seen` | Every signature in that file, no bodies — the API surface for a tenth of the tokens. |
 | `graft_trace_calls` | a symbol or a file path; optionally `direction`, `depth` (a number or `all`), `in`, `to`, `also`, `budget`, `seen` | Who depends on it, or what it depends on with `direction: out`, N levels deep for blast radius; with `to`, the shortest call chain from one symbol to another. |
@@ -591,6 +591,10 @@ lines, including query matches with exact line numbers. Edit intent keeps its
 own context. A struct, class or interface hit lists its methods with their
 spans, up to ten, so the next read can name them. `--full` expands definitions within the shared `--budget`
 (default 2000, range 128–64000 estimated tokens, measured as UTF-16 length / 4).
+Without `--limit`, a text answer also names the definitions ranked next, up to
+the 15th place, one line each under `also ranked:`; `--json` and `--intent edit`
+leave them out.
+
 The result limit applies to ranked matches; edit intent can add up to six
 directly related symbols. JSON metadata counts toward this budget too.
 When the answer runs past the budget, the lowest hits give up their source

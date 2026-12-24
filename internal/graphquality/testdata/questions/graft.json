@@ -1,0 +1,351 @@
+{
+  "version": 1,
+  "repository": "github.com/h0rn3t/Graft",
+  "revision": "",
+  "questions": [
+    {
+      "question": "how does the refresh detect changed files",
+      "group": "tuning",
+      "accepted": [
+        "internal/graph/refresh.go::EnsureFreshGraph",
+        "internal/graph/fingerprint.go::ProbeDrift",
+        "internal/graph/fingerprint.go::probeDrift"
+      ]
+    },
+    {
+      "question": "ambiguous symbol matches select an exact node candidate IDs",
+      "group": "tuning",
+      "accepted": [
+        "cmd/graft/read.go::resolveReadSelector"
+      ]
+    },
+    {
+      "question": "where is the running version determined",
+      "group": "tuning",
+      "accepted": [
+        "cmd/graft/meta.go::runVersion",
+        "cmd/graft/meta.go::currentVersion"
+      ]
+    },
+    {
+      "question": "how are hooks removed on uninstall",
+      "group": "tuning",
+      "accepted": [
+        "internal/hosts/retract.go::dropGraftHooks",
+        "internal/hosts/retract.go::files.stripHooksConfig",
+        "internal/hosts/hookcommand.go::withoutGraftHooks",
+        "cmd/graft/init.go::runUninstall"
+      ]
+    },
+    {
+      "question": "which files are skipped when indexing the repo",
+      "group": "tuning",
+      "accepted": [
+        "internal/sourcefiles/sourcefiles.go::skippedPath",
+        "internal/sourcefiles/sourcefiles.go::shouldSkipDir"
+      ]
+    },
+    {
+      "question": "how is the token saving calculated",
+      "group": "tuning",
+      "accepted": [
+        "internal/savings/savings.go::Tokens",
+        "internal/savings/savings.go::Line",
+        "cmd/graft/query_savings.go::recordQuerySavings"
+      ]
+    },
+    {
+      "question": "where do we decide a search answer is too weak to inject",
+      "group": "tuning",
+      "accepted": [
+        "cmd/graft/ask.go::askWeakMatch",
+        "cmd/graft/hook_format.go::relevantHookRetrieval"
+      ]
+    },
+    {
+      "question": "parse git diff hunks into changed line ranges",
+      "group": "tuning",
+      "accepted": [
+        "internal/blast/diff.go::applyHunks",
+        "internal/blast/diff.go::ChangedFiles",
+        "internal/blast/diff.go::diffFiles"
+      ]
+    },
+    {
+      "question": "how is a Go method call resolved to the receiver type",
+      "group": "tuning",
+      "accepted": [
+        "internal/graph/resolve_go.go::resolveIndex.resolveGoMember",
+        "internal/graph/resolve.go::resolveIndex.resolveTypedMember",
+        "internal/graph/lang_go.go::goReceiverType"
+      ]
+    },
+    {
+      "question": "strip plural and ing endings from search words",
+      "group": "tuning",
+      "accepted": [
+        "internal/graph/ask.go::AskFold"
+      ]
+    },
+    {
+      "question": "stop two processes from building the graph at the same time",
+      "group": "tuning",
+      "accepted": [
+        "internal/graph/refresh.go::AcquireLock",
+        "internal/graph/refresh.go::LockGraph",
+        "internal/graph/refresh.go::waitForGraphLock"
+      ]
+    },
+    {
+      "question": "find functions nobody calls",
+      "group": "tuning",
+      "accepted": [
+        "internal/graph/dead.go::FindDeadCode",
+        "cmd/graft/analyze.go::runDead"
+      ]
+    },
+    {
+      "question": "write a file so readers never see a half written version",
+      "group": "tuning",
+      "accepted": [
+        "internal/fsutil/fsutil.go::WriteAtomic",
+        "internal/fsutil/fsutil.go::WriteFileAtomic",
+        "internal/fsutil/fsutil.go::writeAtomicIn"
+      ]
+    },
+    {
+      "question": "suggest the closest command when the user mistypes one",
+      "group": "tuning",
+      "accepted": [
+        "cmd/graft/commander.go::suggestSimilar",
+        "cmd/graft/commander.go::didYouMean",
+        "cmd/graft/commander.go::editDistance"
+      ]
+    },
+    {
+      "question": "warn the agent when it repeats the same command with the same output",
+      "group": "tuning",
+      "accepted": [
+        "cmd/graft/hook_loop.go::hookLoopGuard"
+      ]
+    },
+    {
+      "question": "trim an answer that is over the token limit",
+      "group": "tuning",
+      "accepted": [
+        "cmd/graft/ask_context.go::fitAskBudget",
+        "cmd/graft/read_fit.go::fitReadResult",
+        "cmd/graft/mcp.go::fitMCPText",
+        "cmd/graft/grep.go::fitGrepResult"
+      ]
+    },
+    {
+      "question": "read the comment above a function",
+      "group": "tuning",
+      "accepted": [
+        "internal/graph/leading_doc.go::leadingDoc",
+        "internal/graph/leading_doc.go::attachLeadingDocs"
+      ]
+    },
+    {
+      "question": "start gopls and ask it for call edges",
+      "group": "tuning",
+      "accepted": [
+        "internal/graph/lsp.go::enrichWithLSP",
+        "internal/graph/lsp_client.go::startLSPClient",
+        "internal/graph/lsp_pass.go::RunLSPPass"
+      ]
+    },
+    {
+      "question": "who owns the code touched by a change",
+      "group": "tuning",
+      "accepted": [
+        "internal/blast/owners.go::OwnersFor",
+        "internal/blast/owners.go::AttachOwners",
+        "internal/blast/owners.go::rankOwners"
+      ]
+    },
+    {
+      "question": "price of tokens in dollars for the session",
+      "group": "tuning",
+      "accepted": [
+        "internal/savings/savings.go::DollarsSaved",
+        "cmd/graft/hook_tally.go::inputUSDPerMtok",
+        "internal/savings/savings.go::SessionInputRate"
+      ]
+    },
+    {
+      "question": "convert camel case identifiers into words",
+      "group": "tuning",
+      "accepted": [
+        "internal/graph/ask.go::askSplitWords",
+        "internal/graph/ask.go::askTerms"
+      ]
+    },
+    {
+      "question": "hide tools that nobody used in recent sessions",
+      "group": "tuning",
+      "accepted": [
+        "cmd/graft/hook_push.go::pushLedger.hidden",
+        "cmd/graft/mcp.go::mcpHiddenTools"
+      ]
+    },
+    {
+      "question": "mask passwords and secrets before storing shell commands",
+      "group": "tuning",
+      "accepted": [
+        "cmd/graft/microskills_observe.go::maskShellText"
+      ]
+    },
+    {
+      "question": "which editors are installed on this machine",
+      "group": "tuning",
+      "accepted": [
+        "internal/hosts/registry.go::DetectHosts",
+        "internal/hosts/registry.go::Host.Detect",
+        "internal/hosts/registry.go::dirExists"
+      ]
+    },
+    {
+      "question": "edit a TOML config without losing other sections",
+      "group": "tuning",
+      "accepted": [
+        "internal/hosts/mcp.go::files.upsertTOML",
+        "internal/hosts/mcp.go::StripTOMLSection",
+        "internal/hosts/mcp.go::appendTOMLSection"
+      ]
+    },
+    {
+      "question": "circular imports between packages",
+      "group": "tuning",
+      "accepted": [
+        "internal/graph/cycles.go::DependencyCycles",
+        "internal/graph/cycles.go::stronglyConnected",
+        "cmd/graft/analyze.go::runCycles"
+      ]
+    },
+    {
+      "question": "shortest chain of calls between two functions",
+      "group": "tuning",
+      "accepted": [
+        "internal/graph/path.go::ShortestPath",
+        "cmd/graft/analyze.go::runPath"
+      ]
+    },
+    {
+      "question": "extract HTTP endpoints and their handlers",
+      "group": "tuning",
+      "accepted": [
+        "internal/graph/routes.go::FindRoutes",
+        "cmd/graft/analyze.go::runRoutes"
+      ]
+    },
+    {
+      "question": "copy an existing index into a new git worktree",
+      "group": "tuning",
+      "accepted": [
+        "internal/graph/seed.go::seedGraphFromWorktree",
+        "internal/graph/seed.go::mainWorktreeRoot"
+      ]
+    },
+    {
+      "question": "what does the agent see at the start of a session",
+      "group": "tuning",
+      "accepted": [
+        "cmd/graft/hook_runtime.go::hookSessionStartLines",
+        "cmd/graft/hook_format.go::hookOrientation",
+        "cmd/graft/hook_format.go::formatHookOrientation",
+        "cmd/graft/hook_format.go::formatHookMCPOrientation"
+      ]
+    },
+    {
+      "question": "block printing of a huge source file",
+      "group": "tuning",
+      "accepted": [
+        "cmd/graft/hook_guard.go::handleHookPreTool"
+      ]
+    },
+    {
+      "question": "combine results from several repositories into one ranking",
+      "group": "tuning",
+      "accepted": [
+        "internal/graph/ask.go::FuseAsk",
+        "cmd/graft/ask.go::runWorkspaceAsk",
+        "internal/graph/ask_lexical.go::askRankScopesAndFuse"
+      ]
+    },
+    {
+      "question": "rewrite outdated config after the tool was upgraded",
+      "group": "tuning",
+      "accepted": [
+        "internal/upkeep/wiring.go::ReconcileWiring",
+        "internal/upkeep/wiring_hosts.go::RewriteWiring"
+      ]
+    },
+    {
+      "question": "cached graph reused between MCP requests",
+      "group": "tuning",
+      "accepted": [
+        "cmd/graft/query_cache.go::queryCache.snapshot",
+        "cmd/graft/query_cache.go::queryCache.loadGraph",
+        "cmd/graft/query_cache.go::queryCache.load"
+      ]
+    },
+    {
+      "question": "stored procedures and their table dependencies",
+      "group": "tuning",
+      "accepted": [
+        "internal/graph/lang_tsql.go::sqlModule",
+        "internal/graph/lang_sql.go::appendSQLDependencies",
+        "internal/graph/lang_sql.go::extractSQL",
+        "internal/graph/lang_tsql.go::sqlDependency"
+      ]
+    },
+    {
+      "question": "measure how complicated each function is",
+      "group": "tuning",
+      "accepted": [
+        "internal/graph/complexity.go::cyclomatic",
+        "internal/graph/complexity.go::MostComplex",
+        "cmd/graft/analyze.go::runComplexity"
+      ]
+    },
+    {
+      "question": "prefer production code over tests in search results",
+      "group": "tuning",
+      "accepted": [
+        "internal/graph/ask_lexical.go::IsCopy",
+        "internal/graph/ask_lexical.go::IsCopyPath",
+        "internal/graph/ask_lexical.go::askLexical"
+      ]
+    },
+    {
+      "question": "draw the graph in the terminal",
+      "group": "tuning",
+      "accepted": [
+        "cmd/graft/show.go::runShow",
+        "cmd/graft/show.go::showView.frame",
+        "cmd/graft/show.go::newShowView",
+        "cmd/graft/show.go::showModel.View"
+      ]
+    },
+    {
+      "question": "list which parts of a file an agent asked about before editing it",
+      "group": "tuning",
+      "accepted": [
+        "cmd/graft/hook_push.go::markHookInjections",
+        "cmd/graft/hook_push.go::hookInjectionTouched",
+        "cmd/graft/hook_push.go::resolveHookInjections"
+      ]
+    },
+    {
+      "question": "pick lines of a long function that answer the question",
+      "group": "tuning",
+      "accepted": [
+        "cmd/graft/ask_window.go::questionWindow",
+        "cmd/graft/ask_context.go::compactAskSource",
+        "cmd/graft/ask_window.go::windowScore"
+      ]
+    }
+  ]
+}

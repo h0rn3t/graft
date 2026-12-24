@@ -118,6 +118,19 @@ func fitAskBudget(result graph.AskResult, budget int, asJSON, mcp bool, overhead
 			return result, fmt.Errorf("query and coverage metadata exceed budget; increase --budget or shorten the query")
 		}
 		last := &result.Hits[len(result.Hits)-1]
+		if len(result.RunnersUp) > 0 {
+			// Source below the top hit goes before the runners-up, and they go
+			// before anything else of a ranked hit.
+			index := len(result.Hits) - 1
+			for index > 0 && result.Hits[index].Code == "" {
+				index--
+			}
+			last = &result.Hits[index]
+			if index == 0 {
+				result.RunnersUp = nil
+				continue
+			}
+		}
 		switch {
 		case last.Code != "":
 			// A partial excerpt must never acknowledge the original complete content.
