@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.8 - 2026-12-24
+
 ### Added
 
 - `graph-quality --questions <file>` scores ranked retrieval against reviewed questions: the share answered in the first 1, 5 and 15 hits, the mean reciprocal rank, and the misses. The repository ships 40 questions about itself and 30 about golang.org/x/tools.
