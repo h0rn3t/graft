@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.7 - 2026-12-24
+
 ### Changed
 
 - The graft block in `AGENTS.md` and the other instruction files is under half its former size and names the MCP tool next to each CLI command.
