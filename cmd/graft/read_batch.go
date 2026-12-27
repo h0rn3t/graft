@@ -128,7 +128,7 @@ func writeReadBatch(root string, workspace graph.WorkspaceGraphs, opts callersOp
 		if item.Status != "omitted" {
 			continue
 		}
-		match, _, err := resolveReadSelector(workspace, item.Selector, budget, opts.mcp)
+		found, match, _, err := resolveRead(root, workspace, item.Selector, budget, opts.mcp, sources)
 		if err != nil {
 			continue
 		}
@@ -137,7 +137,7 @@ func writeReadBatch(root string, workspace graph.WorkspaceGraphs, opts callersOp
 		whole.Ref = ""
 		whole.Code = codes[i]
 		needed := savings.Tokens(savings.Length(renderReadResult(whole, opts.jsonOutput)))
-		fitted, ok := fitReadResult(workspace.Loaded[match.child].Graph, match.node, whole, needed, opts.mcp, func(candidate readResult) bool {
+		fitted, ok := fitReadResult(found.Loaded[match.child].Graph, match.node, whole, needed, opts.mcp, func(candidate readResult) bool {
 			item.Status, item.Result = "partial", &candidate
 			return savings.Tokens(savings.Length(diagnostics+renderReadBatch(items, opts.jsonOutput, flow))) <= budget
 		})

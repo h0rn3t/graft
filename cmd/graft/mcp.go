@@ -152,7 +152,7 @@ var mcpTools = []mcpToolDefinition{
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"symbol":          map[string]any{"type": "string", "description": "exact name, node ID, path::name or path:20-60 for lines (child prefix in a workspace)"},
+				"symbol":          map[string]any{"type": "string", "description": "exact name, node ID, path::name, path:20-60 for lines, or pkg.Name of an imported Go package (child prefix in a workspace)"},
 				"also":            mcpAlsoSchema,
 				"seen":            mcpSeenSchema,
 				"history":         map[string]any{"type": "string", "maxLength": 64, "description": "Start with new, then pass the latest history handle to skip retained source. Restart after compaction. Excludes seen."},

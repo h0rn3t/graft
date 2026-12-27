@@ -483,6 +483,7 @@ graft read 'src/app.go::Handler'     # disambiguate with the exact file path
 graft read <symbol> --budget 4000 --json  # complete source and hash, within budget
 graft read First --also Second --also Third  # one shared budget for related definitions
 graft read src/app.go:20-60          # those lines of an indexed file, like sed -n '20,60p'
+graft read http.Client.Do            # source from a Go package the repo imports; needs the go command
 graft callers <symbol> [dir]         # who calls, references or writes a symbol, each with the line it does so on
 graft callers <symbol> --direction out  # what that symbol calls or references
 graft callers <symbol> -d all        # transitive dependencies; -d N sets an exact depth

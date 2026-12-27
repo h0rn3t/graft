@@ -39,6 +39,7 @@ type Options struct {
 	NoReuse           bool
 	NoSeed            bool
 	NoCacheWrite      bool // Suppress extraction cache writes for read-only graph checks.
+	NoGit             bool // List what is on disk, also what an enclosing Git repository ignores.
 	// OnProgress hears of each file once, in walk order and one call at a
 	// time, but not always on the goroutine that started the build.
 	OnProgress func(index, total int, file string)
@@ -89,9 +90,12 @@ func Walk(root string, opts Options) ([]File, error) {
 		return nil, err
 	}
 	state := &walkState{topRoot: canonical, activeRoot: make(map[string]struct{})}
-	found, ok, err := gitVisibleFiles(canonical, opts, state)
-	if err != nil {
-		return nil, err
+	var found []sourceFile
+	ok := false
+	if !opts.NoGit {
+		if found, ok, err = gitVisibleFiles(canonical, opts, state); err != nil {
+			return nil, err
+		}
 	}
 	if !ok {
 		found, err = walkFilesystem(canonical, opts.IncludeDirs, opts.MaxFileBytes)

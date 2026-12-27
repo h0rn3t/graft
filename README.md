@@ -50,6 +50,7 @@ graft uninstall              # переглянути, що буде видал�
 graft ask "refresh graph" --source --intent edit  # основний код плюс прямі виклики, залежності й тести
 graft read Handler --callees auto                 # none, signatures, auto, source
 graft read Handler --also Validate                # спільний бюджет для пов'язаних визначень
+graft read http.Client.Do                         # код імпортованого пакета Go, потрібна команда go
 graft skeleton main.go --compact                  # сигнатури й діапазони рядків
 graft callers Handler --depth all                 # транзитивні залежності
 graft blast --base origin/main                    # порівняти merge base з HEAD, як це робить перевірка PR

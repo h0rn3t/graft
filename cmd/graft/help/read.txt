@@ -11,7 +11,9 @@ shows its head and a ⋮ line naming the functions the rest calls.
 
 Arguments:
   symbol             exact name, node ID, or repo-relative path::name;
-                     path:20-60 reads those lines of an indexed file
+                     path:20-60 reads those lines of an indexed file;
+                     pkg.Name or import/path.Name also reads from a Go
+                     package the repository imports, as go list finds it
   dir                repository root (default: nearest ancestor with a graft/ index)
 
 Options:

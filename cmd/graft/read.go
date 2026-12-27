@@ -90,7 +90,7 @@ func runRead(opts callersOptions, stdout, stderr io.Writer) int {
 	if opts.symbols != nil {
 		return writeReadBatch(root, workspace, opts, budget, sources, diagnostics.String(), stdout, stderr)
 	}
-	match, note, err := resolveReadSelector(workspace, opts.query, budget, opts.mcp)
+	workspace, match, note, err := resolveRead(root, workspace, opts.query, budget, opts.mcp, sources)
 	if err != nil {
 		writeDiagnostic(stderr, "%v\n", err)
 		return readMissStatus(opts)
@@ -192,6 +192,9 @@ func matchPackageSelector(workspace graph.WorkspaceGraphs, selector string) []re
 	})
 }
 
+// errNoExactSymbol reports a selector that names nothing in the graph.
+var errNoExactSymbol = errors.New("no exact symbol")
+
 // resolveReadSelector finds the one definition a selector names. Each failure
 // here costs the agent another round, so three recoveries are tried before
 // giving up: a path::name whose path holds no such name is retried by name,
@@ -258,7 +261,7 @@ func resolveReadSelector(workspace graph.WorkspaceGraphs, selector string, budge
 		message = "no exact symbol; use graft_find_all or graft_file_api to find its name"
 	}
 	if len(matches) == 0 {
-		message += similarSymbols(selector, workspace.Graphs()...)
+		return readMatch{}, "", fmt.Errorf("%w%s%s", errNoExactSymbol, strings.TrimPrefix(message, errNoExactSymbol.Error()), similarSymbols(selector, workspace.Graphs()...))
 	}
 	if len(matches) > 1 {
 		message = fmt.Sprintf("ambiguous symbol (%d matches); select an exact node ID:", len(matches))
@@ -318,7 +321,7 @@ func matchReadLines(workspace graph.WorkspaceGraphs, selector string) (readMatch
 }
 
 func readExactSymbol(root string, workspace graph.WorkspaceGraphs, selector string, budget int, mcp bool, sources map[string]string) (readResult, error) {
-	match, note, err := resolveReadSelector(workspace, selector, budget, mcp)
+	workspace, match, note, err := resolveRead(root, workspace, selector, budget, mcp, sources)
 	if err != nil {
 		return readResult{}, err
 	}
