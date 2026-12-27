@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.0 - 2026-12-27
+
 ### Added
 
 - **`graft read` and MCP `graft_read_symbol` read symbols of imported Go packages.** `mcp.Transport`, `exec.Cmd.Wait` or `import/path.Name` used to answer `no exact symbol`. When the repository has no such name, the package its files import is now found with `go list` at the version `go.mod` selects, the standard library included, and the answer has the usual source, budget and callees plus a note naming the module. Nothing is downloaded or added to the graph, and it needs the `go` command.
