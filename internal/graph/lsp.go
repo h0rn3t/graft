@@ -375,29 +375,34 @@ func isIdentifierRune(r rune) bool {
 	return r == '_' || r == '$' || unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
-func pickLSPServer(languages map[string]struct{}) (lspServer, bool) {
+// pickLSPServer returns the installed server that covers the most functions,
+// counted per language in functions. A language present without any function
+// counts as zero, and a tie goes to the server listed first.
+func pickLSPServer(functions map[string]int) (lspServer, bool) {
+	var best lspServer
+	found, most := false, 0
 	for _, server := range lspServers {
-		matches := false
+		covered, matches := 0, false
 		for _, language := range server.languages {
-			if _, ok := languages[language]; ok {
-				matches = true
-				break
-			}
+			count, ok := functions[language]
+			covered += count
+			matches = matches || ok
 		}
-		if !matches {
+		if !matches || (found && covered <= most) {
 			continue
 		}
-		found, err := exec.LookPath(server.command)
+		path, err := exec.LookPath(server.command)
 		if err != nil {
 			continue // Missing language servers are a supported no-op.
 		}
-		command, err := filepath.Abs(found)
-		if err == nil {
-			server.command = command
-			return server, true
+		command, err := filepath.Abs(path)
+		if err != nil {
+			continue
 		}
+		server.command = command
+		best, found, most = server, true, covered
 	}
-	return lspServer{}, false
+	return best, found
 }
 
 func lspLanguage(file string) string {

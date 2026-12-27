@@ -249,6 +249,55 @@ func TestLSPPassReportsItsStages(t *testing.T) {
 	}
 }
 
+// A Go repository with a vendored C file used to get clangd, the first server
+// on the list, and no call edges for its Go code.
+func TestLSPPassPicksTheServerForMostOfTheCode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake language server launcher uses a POSIX shell")
+	}
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("POSIX shell is unavailable")
+	}
+	const oneGo, twoGo = "package main\n\nfunc a() {}\n", "package main\n\nfunc a() {}\nfunc b() {}\n"
+	const oneC, twoC = "int c(void) { return 0; }\n", "int c(void) { return 0; }\nint d(void) { return 0; }\n"
+	for _, tt := range []struct {
+		name      string
+		goSource  string
+		cSource   string
+		installed []string
+		want      string
+	}{
+		{name: "mostly Go", goSource: twoGo, cSource: oneC, installed: []string{"clangd", "gopls"}, want: "gopls"},
+		{name: "mostly C", goSource: oneGo, cSource: twoC, installed: []string{"clangd", "gopls"}, want: "clangd"},
+		{name: "as much of both", goSource: oneGo, cSource: oneC, installed: []string{"clangd", "gopls"}, want: "clangd"},
+		{name: "mostly Go without gopls", goSource: twoGo, cSource: oneC, installed: []string{"clangd"}, want: "clangd"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("GRAFT_DIR", "")
+			t.Setenv("PATH", "/usr/bin:/bin") // no language server of the machine's own Go tools
+			root := t.TempDir()
+			goPath := filepath.Join(root, "main.go")
+			for path, source := range map[string]string{goPath: tt.goSource, filepath.Join(root, "vendored.c"): tt.cSource} {
+				if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, name := range tt.installed {
+				installFakeLSPServer(t, name, goPath)
+			}
+			outDir := filepath.Join(root, "graft")
+			built, err := graph.BuildGraph(root, sourcefiles.Options{OutDir: outDir})
+			if err != nil {
+				t.Fatalf("graph.BuildGraph(%q) error = %v, want nil", root, err)
+			}
+			pass := graph.RunLSPPass(t.Context(), &built.Graph, root, outDir, built.Fingerprints, graph.LSPPassOptions{Ask: true})
+			if got := filepath.Base(pass.Server); got != tt.want {
+				t.Errorf("RunLSPPass() with %v installed ran %q, want %q", tt.installed, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestHookSyncSkipsLSP(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("fake language server launcher uses a POSIX shell")

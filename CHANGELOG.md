@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- **`graft build` runs the language server for most of the code.** It ran the first installed one of a fixed list, so a Go repository with a vendored C file got `clangd` and no `lsp_resolved` edges for its Go code. On this repository `gopls` now runs and adds 80 calls that were missing.
+
 ## 0.8.8 - 2026-12-24
 
 ### Added

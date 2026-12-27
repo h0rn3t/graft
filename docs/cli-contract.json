@@ -44,7 +44,7 @@
         "repo: <C>/.cache/extract.<stamp>.json (newest 2 kept), <C>/.graph/wiring.json (atomic via .tmp), <C>/.cache/ask-index.json, <C>/.cache/fingerprint.<stamp>.json (newest 2 kept)",
         "repo: /graft/ appended to <R>/.gitignore unless --no-gitignore or GRAFT_NO_GITIGNORE; `!graft/`, `graft/.cache/`, `graft/.graph/` appended to <R>/.ignore unless --no-ignore or GRAFT_NO_IGNORE; both skipped when <C> is outside <R>",
         "repo: per-file cards <C>/<path minus extension>.md (or <C>/_root/…), stale cards and empty directories removed, <C>/INDEX.md",
-        "process: spawns the first installed language server for the graph's languages (rust-analyzer, clangd, gopls, pyright-langserver, typescript-language-server) and adds lsp_resolved call edges; skipped by --no-lsp or GRAFT_NO_LSP, never run by hook syncs",
+        "process: spawns one installed language server (rust-analyzer, clangd, gopls, pyright-langserver, typescript-language-server), the one whose languages hold the most functions in the graph, and adds lsp_resolved call edges; skipped by --no-lsp or GRAFT_NO_LSP, never run by hook syncs",
         "workspace root (no own .git and ≥2 git children, or an existing workspace.json): each child gets its own .graft/config.json and <child>/graft build, then the parent <C> is removed and rewritten with workspace.json and the .gitignore entry"
       ]
     },

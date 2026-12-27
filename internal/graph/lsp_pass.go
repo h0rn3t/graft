@@ -79,13 +79,19 @@ func RunLSPPass(ctx context.Context, graph *GraphV1, root, outDir string, files 
 	var server lspServer
 	found := false
 	if options.Ask {
-		languages := make(map[string]struct{})
+		functions := make(map[string]int)
 		for _, node := range graph.Nodes {
-			if language := lspLanguage(node.Path); language != "" {
-				languages[language] = struct{}{}
+			language := lspLanguage(node.Path)
+			if language == "" {
+				continue
 			}
+			count := functions[language]
+			if node.Kind == "function" || node.Kind == "method" {
+				count++
+			}
+			functions[language] = count
 		}
-		server, found = pickLSPServer(languages)
+		server, found = pickLSPServer(functions)
 	}
 	if !found {
 		if record == nil {
