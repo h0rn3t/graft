@@ -154,7 +154,7 @@ An agent that reads the graph should be cheaper and faster without getting more 
 
 We ran real Claude Code sessions (`claude -p`, Claude Haiku 5.5) in two setups: **cold** (file reading and search only) and **graft** (the same tools in a repository wired with `graft init`: MCP server, hooks, instructions). Shell access was off in both. An Opus 4.8 judge that did not see the setup scored each answer against a reference, with a required-keyword floor. Cost is what Claude Code reports, cache pricing included.
 
-144 sessions on a build after graft 0.9.0, 2026-12-28: 8 questions each about [PocketBase](https://github.com/pocketbase/pocketbase), [pgx](https://github.com/jackc/pgx) and graft's own Go code, 3 trials each.
+144 sessions on a pre-release build of graft 0.10.0, 2026-12-28: 8 questions each about [PocketBase](https://github.com/pocketbase/pocketbase), [pgx](https://github.com/jackc/pgx) and graft's own Go code, 3 trials each.
 
 | Metric (mean/task) | Cold Claude Code | Claude Code with graft | Savings |
 |---|---:|---:|---:|

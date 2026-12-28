@@ -80,7 +80,7 @@ graft help read
 
 ### Claude Code з Graft і без нього
 
-144 сесії Claude Haiku 5.5 на збірці після graft 0.9.0, 28.12.2026: по 8 запитань про [PocketBase](https://github.com/pocketbase/pocketbase), [pgx](https://github.com/jackc/pgx) і Go-код самого Graft, по 3 повтори. В обох варіантах shell вимкнено.
+144 сесії Claude Haiku 5.5 на збірці перед випуском graft 0.10.0, 28.12.2026: по 8 запитань про [PocketBase](https://github.com/pocketbase/pocketbase), [pgx](https://github.com/jackc/pgx) і Go-код самого Graft, по 3 повтори. В обох варіантах shell вимкнено.
 
 | Середнє на завдання | Без Graft | З Graft | Економія |
 |---|---:|---:|---:|

@@ -1,6 +1,6 @@
 # Claude Haiku 5.5 on three Go repositories: cold Claude Code versus graft with source in the prompt hook
 
-144 `claude -p` sessions on 2026-12-28: three Go repositories, 8 questions each, 2 arms, 3 trials. Every session finished and all are counted. The graft build is 0.9.0 plus the changes listed under "Unreleased" in the changelog.
+144 `claude -p` sessions on 2026-12-28: three Go repositories, 8 questions each, 2 arms, 3 trials. Every session finished and all are counted. The graft build is 0.9.0 plus the changes released as 0.10.0.
 
 ## Results (means over all 24 questions)
 

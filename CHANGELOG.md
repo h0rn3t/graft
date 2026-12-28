@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.10.0 - 2026-12-28
+
 ### Added
 
 - **`graft read` and MCP `graft_read_symbol` show the values of the constants a Go definition uses.** Up to eight single-line package-level constants and variables of the same directory follow the source under `Values it uses:` when the budget has room; JSON carries them as `constants`. `--callees none` on a single read leaves them out.
