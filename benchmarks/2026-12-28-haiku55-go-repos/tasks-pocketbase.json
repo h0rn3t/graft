@@ -1,0 +1,79 @@
+[
+ {
+  "id": "realtime-timeouts",
+  "locality": "localized",
+  "question": "How long can a realtime SSE connection stay idle, and how long can it live in total, before the server closes it by default?",
+  "referenceAnswer": "5 minutes idle (IdleTimeout) and 30 minutes in total (MaxTimeout), set in realtimeConnect in apis/realtime.go.",
+  "requiredKeywords": [
+   "5",
+   "30"
+  ]
+ },
+ {
+  "id": "lock-retries",
+  "locality": "localized",
+  "question": "When SQLite reports that the database is locked, how many times does PocketBase retry the query and how long does it wait between attempts?",
+  "referenceAnswer": "Up to 12 retries (defaultMaxLockRetries) in core/db_retry.go. Waits come from the intervals 50, 100, 150, 200, 300, 400, 500, 700, 1000 ms, indexed by the attempt number starting at 1, so the first actual wait is 100 ms and later ones stay at 1000 ms. Listing the interval table is enough; the off-by-one is not required.",
+  "requiredKeywords": [
+   "12",
+   "1000"
+  ]
+ },
+ {
+  "id": "search-limits",
+  "locality": "localized",
+  "question": "What default and maximum page size, and what limits on filter and sort expressions, does the record search provider enforce?",
+  "referenceAnswer": "Default 30 per page, maximum 1000 per page, at most 200 filter expressions and 8 sort expressions by default; a filter string is limited to 3500 characters and a sort field to 255. Constants in tools/search/provider.go.",
+  "requiredKeywords": [
+   "1000",
+   "200",
+   "3500"
+  ]
+ },
+ {
+  "id": "expand-depth",
+  "locality": "localized",
+  "question": "How deep can nested relation expands go, and what happens to the part of the path beyond that limit?",
+  "referenceAnswer": "6 levels (maxNestedRels in core/record_query_expand.go); past the limit expandRecords returns nil, so the rest of the path is silently ignored without an error.",
+  "requiredKeywords": [
+   "6"
+  ]
+ },
+ {
+  "id": "password-change",
+  "locality": "multi-file",
+  "question": "When an auth record's password changes, what happens to its existing auth tokens, pending OTPs and open realtime connections, and through what mechanism?",
+  "referenceAnswer": "On save, onRecordSaveExecute regenerates the record's tokenKey when the password (or email) changed. Tokens are signed with tokenKey plus the collection token secret, so existing ones stop verifying. A record update hook in otp_model.go deletes all the record's OTPs when tokenKey changed. realtimeUpdateClientsAuth clears the auth state of that record's realtime clients: the connections stay open but become unauthenticated.",
+  "requiredKeywords": [
+   "tokenKey"
+  ]
+ },
+ {
+  "id": "delete-references",
+  "locality": "multi-file",
+  "question": "What happens to records in other collections that reference a record when it is deleted?",
+  "referenceAnswer": "In one transaction the record is deleted first and then its references are processed (cascadeRecordDelete/deleteRefRecords); view collections are skipped. The deleted id is removed from the relation field. If the field has CascadeDelete and no other ids remain, the referencing record is deleted too, recursively. If the field is required and no ids remain, deletion fails with an error and is rolled back. Otherwise the referencing record is saved, without validation, with the id removed.",
+  "requiredKeywords": [
+   "cascade",
+   "required"
+  ]
+ },
+ {
+  "id": "rate-limit-rule",
+  "locality": "multi-file",
+  "question": "For a request to a collection endpoint, how does PocketBase choose which rate limit rule applies, and who is exempt from rate limiting?",
+  "referenceAnswer": "Exempt: everyone if rate limits are disabled, superusers, and clients whose IP is in ExcludedIPs. Labels are tried in order: collectionName:action, then *:action, then 'METHOD /path', then '/path'. For each label an exact match wins first, then a prefix match against rules whose label ends in '/'; the first rule matching the audience (all plus auth, or all plus guest) is used. Implemented by checkCollectionRateLimit in apis and FindRateLimitRule in core/settings_model.go.",
+  "requiredKeywords": [
+   "superuser"
+  ]
+ },
+ {
+  "id": "mfa-flow",
+  "locality": "multi-file",
+  "question": "How does multi-factor authentication work across the two login requests, and in which cases is the second one rejected?",
+  "referenceAnswer": "The first successful auth, without mfaId, saves an MFA record with the collection, record and auth method, and its id is returned to the client (401 response with mfaId). The second request passes mfaId in the query or body. It is rejected if the MFA record is missing or expired (an expired one is deleted), belongs to another record or collection, or was created with the same auth method. On success the MFA record is deleted and auth completes.",
+  "requiredKeywords": [
+   "mfaId"
+  ]
+ }
+]

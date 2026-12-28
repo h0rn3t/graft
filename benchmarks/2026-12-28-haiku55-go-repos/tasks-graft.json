@@ -1,0 +1,78 @@
+[
+ {
+  "id": "dependency-limits",
+  "locality": "localized",
+  "question": "When a symbol is looked up in imported Go packages, how many candidate packages are tried at most, how long may each go list call take, and can it download modules?",
+  "referenceAnswer": "At most 4 packages (dependencyPackageLimit), 10 seconds per go list call (goListTimeout), and nothing is downloaded: it runs with GOPROXY=off and GOTOOLCHAIN=local. In cmd/graft/read_dependency.go.",
+  "requiredKeywords": [
+   "4",
+   "10",
+   "GOPROXY"
+  ]
+ },
+ {
+  "id": "query-lock-wait",
+  "locality": "localized",
+  "question": "How long does a query wait for another process that is writing the graph, and when is a hook sync marker considered abandoned?",
+  "referenceAnswer": "A query waits up to 2 seconds (waitForGraphLock, polling the marker every 50 ms) and then answers from the current graph; a marker is ignored once it is 5 minutes old (hookMarkerStaleAfter). In internal/graph/refresh.go.",
+  "requiredKeywords": [
+   "2",
+   "5"
+  ]
+ },
+ {
+  "id": "tool-hiding",
+  "locality": "localized",
+  "question": "When does the MCP server stop listing one of its tools because nobody uses it, and which tools are never hidden?",
+  "referenceAnswer": "When none of the last 10 recorded sessions (toolAuditSessions; sessions that used graft) called the tool; nothing is hidden until 10 are recorded. Tools named in the server instructions text are never hidden. pushLedger.hidden in cmd/graft/hook_push.go. While something is hidden, every fifth server start lists all tools again; that detail is optional.",
+  "requiredKeywords": [
+   "10",
+   "instructions"
+  ]
+ },
+ {
+  "id": "push-reaudit",
+  "locality": "localized",
+  "question": "How is the support score of a pushed-context channel calculated, and what happens once it turns negative?",
+  "referenceAnswer": "Per scored session, oldest first, the running score is multiplied by 0.8 (pushDecay), then +1 for a confirmed session or -1 for a contradicted one. While support is below zero the channel is not pushed, except that every fifth new session is a re-audit session that gets it anyway.",
+  "requiredKeywords": [
+   "0.8"
+  ]
+ },
+ {
+  "id": "dependency-read-flow",
+  "locality": "multi-file",
+  "question": "What happens, end to end, when graft read is given a symbol such as http.Client.Do that is not defined in the repository?",
+  "referenceAnswer": "The workspace graph is searched first; only on a no-exact-symbol error does resolveRead look at the packages the indexed Go files import (importedPackages/goImports parse import declarations, ranked by name match and how many files import them). go list, offline, finds the package directory. The package's Go files are indexed in memory without writing a cache, the exact symbol is found, and its source is returned with a note saying it comes from outside the repository. If it is not found, the original error is returned with reasons added.",
+  "requiredKeywords": [
+   "go list"
+  ]
+ },
+ {
+  "id": "query-refresh-flow",
+  "locality": "multi-file",
+  "question": "When a CLI query command runs after source files changed, how does graft bring the graph up to date, and what if another process is already rebuilding it?",
+  "referenceAnswer": "refreshBeforeQuery (skipped with --no-refresh) calls EnsureFreshGraph, or EnsureFreshChildren for a workspace. It reads the stored fingerprint and probes drift for changed, added and removed files; with no drift it returns. Otherwise it takes the graph writer lock, waiting up to two seconds, rechecks the drift and rebuilds the graph, reusing unchanged files. If the lock stays busy, it answers from the current graph and prints a note that a rebuild is already in flight.",
+  "requiredKeywords": []
+ },
+ {
+  "id": "ledger-writers",
+  "locality": "multi-file",
+  "question": "Which non-test functions modify the push ledger file, and what does each of them change?",
+  "referenceAnswer": "Three functions call updatePushLedger: hookPushAllowed (marks the session as seen, counts new sessions and schedules re-audits per channel), recordPushOutcomes (stores each session's confirmed or contradicted outcome per channel and the MCP tools it called), and mcpHiddenTools in cmd/graft/mcp.go (counts MCP server starts that hide tools). Naming the shared helper updatePushLedger too is fine; missing one of the three is not.",
+  "requiredKeywords": [
+   "hookPushAllowed",
+   "recordPushOutcomes"
+  ]
+ },
+ {
+  "id": "lock-holders",
+  "locality": "multi-file",
+  "question": "Which non-test functions in the module take the graph writer lock by calling LockGraph?",
+  "referenceAnswer": "Exactly two: runBuild in cmd/graft/build.go and waitForGraphLock in internal/graph/refresh.go (used by EnsureFreshGraph). Mentioning indirect callers as indirect is fine.",
+  "requiredKeywords": [
+   "runBuild",
+   "waitForGraphLock"
+  ]
+ }
+]

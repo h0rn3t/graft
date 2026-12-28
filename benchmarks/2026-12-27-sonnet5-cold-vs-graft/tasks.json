@@ -1,0 +1,78 @@
+[
+ {
+  "id": "orientation-budget",
+  "question": "How many bytes of INDEX.md does the Claude SessionStart hook inject at most?",
+  "referenceAnswer": "1500 bytes — formatOrientation in src/claude/format.ts slices the INDEX.md text to a budgetBytes parameter that defaults to 1500.",
+  "requiredKeywords": [
+   "1500"
+  ],
+  "locality": "localized"
+ },
+ {
+  "id": "span-cap",
+  "question": "How many source lines can `graft ask --source` inline per hit before truncating?",
+  "referenceAnswer": "80 lines — MAX_SPAN_LINES in src/ask/ask.ts; longer definitions are truncated with a marker naming the file:line range to open.",
+  "requiredKeywords": [
+   "80"
+  ],
+  "locality": "localized"
+ },
+ {
+  "id": "lock-freshness",
+  "question": "When does acquireLock treat an existing sync lock file as stale?",
+  "referenceAnswer": "When the lock file's mtime is at least LOCK_STALE_MS = 300000 ms (5 minutes) old — then it is removed and re-created; a fresher lock makes acquireLock return false.",
+  "requiredKeywords": [
+   "300000"
+  ],
+  "locality": "localized"
+ },
+ {
+  "id": "link-verbs",
+  "question": "Which relation verbs is the synthesis LLM allowed to use for links between concept nodes?",
+  "referenceAnswer": "Exactly seven: part_of, uses, depends_on, produces, configures, validates, implements — enforced both in the prompt and by an enum in the record_graph JSON schema.",
+  "requiredKeywords": [
+   "part_of",
+   "configures",
+   "validates"
+  ],
+  "locality": "localized"
+ },
+ {
+  "id": "cache-multipliers",
+  "question": "What cache read/write cost multipliers does the bench's costOf function apply?",
+  "referenceAnswer": "Cache creation is billed at 1.25× the input rate and cache reads at 0.1×, on Sonnet-5 pricing of $3/MTok input and $15/MTok output.",
+  "requiredKeywords": [
+   "1.25",
+   "0.1"
+  ],
+  "locality": "localized"
+ },
+ {
+  "id": "post-edit-flow",
+  "question": "After Claude edits a source file, what does graft's PostToolUse hook do, end to end?",
+  "referenceAnswer": "handlePostEdit ignores edits under graft/, otherwise marks the stats dirty with a fresh staleCount from `graft check --json` and records the file basename, then reads the wiring graph and injects a blast-radius block (incoming edges from other files to symbols in the edited file, capped at 8) as PostToolUse additionalContext.",
+  "requiredKeywords": [
+   "blast radius",
+   "dirty"
+  ],
+  "locality": "multi-file"
+ },
+ {
+  "id": "sidecar-consistency",
+  "question": "How does graft guarantee the ask-index sidecar can never change ranking results versus live tokenization?",
+  "referenceAnswer": "tokenize/counts live only in src/ask/index-file.ts and both build-time indexing and query-time fallback import them, so both sides split text identically; at query time the sidecar is used only if its doc count matches the graph's node count and every node id is present, and the stored df plus live-tokenized concept bags reproduce exactly the idf that computeIdf would produce live — anything off falls back to live tokenization.",
+  "requiredKeywords": [
+   "tokenize"
+  ],
+  "locality": "multi-file"
+ },
+ {
+  "id": "tier2-recompute",
+  "question": "When is a symbol's Tier-2 summary (crux/summary) recomputed versus reused from cache?",
+  "referenceAnswer": "Enrichment is keyed on the node's body_hash (sha256 of the definition text): buildGraph folds the prior wiring.json in as a cache, and enrichGraph re-summarizes a node only when its body_hash changed (or it was never summarized); unchanged bodies keep their summary, and a Tier-1-only run never wipes Tier-2 fields.",
+  "requiredKeywords": [
+   "body_hash"
+  ],
+  "locality": "multi-file"
+ }
+]

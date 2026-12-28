@@ -1,0 +1,75 @@
+[
+ {
+  "id": "pool-defaults",
+  "locality": "localized",
+  "question": "What are the default maximum size, connection lifetime, idle time and health check interval of the connection pool?",
+  "referenceAnswer": "Maximum size is the greater of 4 and runtime.NumCPU(); lifetime 1 hour; idle time 30 minutes; health check every minute. In pgxpool/pool.go.",
+  "requiredKeywords": [
+   "4",
+   "NumCPU",
+   "30"
+  ]
+ },
+ {
+  "id": "abandoned-close",
+  "locality": "localized",
+  "question": "When a connection is torn down in the background after a cancelled query, how long may the cleanup take and which steps does it perform?",
+  "referenceAnswer": "asyncClose in pgconn/pgconn.go marks the connection closed and, in a goroutine with a 15 second deadline, sends a cancel request, sends Terminate, drains the remaining server data, closes the network connection and finally closes the cleanupDone channel.",
+  "requiredKeywords": [
+   "15"
+  ]
+ },
+ {
+  "id": "nested-transactions",
+  "locality": "localized",
+  "question": "What does starting a transaction inside an existing transaction do on the server, and what do committing and rolling back the inner one send?",
+  "referenceAnswer": "It creates a savepoint named sp_N with an increasing number (dbTx.Begin). Committing the inner one (dbSimulatedNestedTx) sends 'release savepoint sp_N'; rolling back sends 'rollback to savepoint sp_N'. In tx.go.",
+  "requiredKeywords": [
+   "release savepoint",
+   "rollback to savepoint"
+  ]
+ },
+ {
+  "id": "host-fallback",
+  "locality": "localized",
+  "question": "When several hosts are configured, which server errors stop the client from trying the next host, and does the connect timeout apply per host or to the whole attempt?",
+  "referenceAnswer": "Invalid password (28P01), database does not exist (3D000) and missing connect privilege (42501) stop it. The timeout is applied afresh for each different address, not once for all hosts. connectPreferred in pgconn/pgconn.go.",
+  "requiredKeywords": [
+   "28P01",
+   "3D000",
+   "42501"
+  ]
+ },
+ {
+  "id": "return-to-pool",
+  "locality": "multi-file",
+  "question": "What happens when a borrowed connection is given back to the pool, and when is it thrown away instead of being reused?",
+  "referenceAnswer": "Conn.Release in pgxpool/conn.go destroys it if it is closed, busy or its transaction status is not idle ('I'), or if it exceeded its maximum lifetime, or if the AfterRelease hook returns false; in each case a health check is triggered (delayed 500 ms) to restore the minimum number of connections. Otherwise it goes back to the pool. AfterRelease runs in a goroutine.",
+  "requiredKeywords": [
+   "lifetime"
+  ]
+ },
+ {
+  "id": "borrow-checks",
+  "locality": "multi-file",
+  "question": "Which checks does a pooled connection go through before it is handed to the caller, and how many connections are tried before giving up?",
+  "referenceAnswer": "Pool.Acquire tries up to MaxConns + 1 times. Each candidate: destroyed if past its lifetime; pinged if ShouldPing says so (by default when idle for more than one second), with an optional ping timeout, and destroyed if the ping fails; then PrepareConn (or the older BeforeAcquire) is run, and the connection is destroyed if it returns false. After all attempts an error is returned.",
+  "requiredKeywords": [
+   "ping"
+  ]
+ },
+ {
+  "id": "statement-cache",
+  "locality": "multi-file",
+  "question": "How does the automatic prepared statement cache evict entries, and when are the evicted statements actually removed from the server?",
+  "referenceAnswer": "An LRU cache (stmtcache.LRUCache, default capacity 512). When full, the oldest entry is invalidated: it goes to a list of invalidated statements. They are deallocated on the server later, by deallocateInvalidatedCachedStatements in conn.go, before a later query, exec or batch, in a pipeline, and only when the connection's transaction status is 'I' (idle) or 'T' (in a transaction), not in a failed one. Statements are also invalidated when a query fails.",
+  "requiredKeywords": []
+ },
+ {
+  "id": "failed-rollback",
+  "locality": "multi-file",
+  "question": "What happens to the connection when a commit or a rollback fails?",
+  "referenceAnswer": "On a failed commit (dbTx.Commit) the connection is closed if its transaction status is not idle ('I'); the error is returned. If the server answers the commit with ROLLBACK, ErrTxCommitRollback is returned and the connection stays open. On a failed rollback the connection is always killed (Conn.die: closed with an already cancelled context), because its state is undefined. In a pool, Release then destroys such a connection.",
+  "requiredKeywords": []
+ }
+]

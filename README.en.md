@@ -12,14 +12,12 @@
   <img src="https://img.shields.io/badge/Go-1.27-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go 1.27" />
 </p>
 
-### Up to **4× cheaper** and **3× faster**, with better or no loss of correctness
-
 | Metric | Cold Claude Code | Claude Code with graft |
 |---|---|---|
-| Tool-call reduction | Baseline | **+46%** |
-| Token savings | Baseline | **+42%** |
-| Time savings | Baseline | **+60%** |
-| Correctness | 54% | **66% (+12 pts)** |
+| Tool-call reduction | Baseline | **+53%** |
+| Token savings | Baseline | **+32%** |
+| Time savings | Baseline | **+28%** |
+| Correct answers | 69 / 72 | 72 / 72 |
 
 </div>
 
@@ -40,7 +38,6 @@
 - [The problem](#the-problem)
 - [What Graft does](#what-graft-does)
 - [Benchmark](#benchmark)
-- [SWE-bench Verified](#swe-bench-verified)
 - [How the graph gets built](#how-the-graph-gets-built)
 - [Supported languages](#supported-languages)
 - [What's in the graph](#whats-in-the-graph)
@@ -149,57 +146,27 @@ Graft builds a deterministic structural map of your codebase once and writes it 
 - **Always fresh, automatically.** Query commands refresh the structural graph against the working tree before answering, so uncommitted edits are included. `graft check` reports the remaining drift without changing files.
 - **No model required.** Every command (`build`, `check`, `ask`, `read`, `grep`, `callers`, `skeleton`, `map`, `path`, `show`, `dead`, `complexity`, `hotspots`, `cycles`, `routes`, `blast`, `stats`) and the MCP server are local and deterministic.
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/graft-cold-vs-graft-dark.png">
-    <img src="assets/graft-cold-vs-graft.png" alt="The same task, 'fix the auth bug', run two ways. A cold Claude Code session re-reads the repo and wanders file to file; Claude Code + graft loads its map once and rides the hooks to one clean pass. With Graft: 46% fewer tool calls, 42% fewer tokens, 60% less time, +22% more SWE-bench instances resolved." width="880"/>
-  </picture>
-</p>
-
 ---
 
 ## Benchmark
 
 An agent that reads the graph should be cheaper and faster without getting more answers wrong. That's the whole claim, so we measured it instead of asserting it.
 
-The harness ran three variants of the same Claude Sonnet 5 agent with the same file tools: **cold** (explores from zero), **Graft** (a `graft ask --source` bundle pushed up front), and **pull** (graft_find_code/graft_file_api tools, nothing injected — context paid for only when asked). An Opus 4.8 judge scored correctness with a required-keyword floor, so a fast-but-wrong answer couldn't win by being fast. Cost is cache-aware: reads ≈0.1×, writes 1.25×, the billing model agents actually run under.
+We ran real Claude Code sessions (`claude -p`, Claude Haiku 5.5) in two setups: **cold** (file reading and search only) and **graft** (the same tools in a repository wired with `graft init`: MCP server, hooks, instructions). Shell access was off in both. An Opus 4.8 judge that did not see the setup scored each answer against a reference, with a required-keyword floor. Cost is what Claude Code reports, cache pricing included.
 
-162 runs, two repos (graft itself and a real Node/Express auth service), 3 trials each, tasks split between single-file and multi-file questions.
+144 sessions on a build after graft 0.9.0, 2026-12-28: 8 questions each about [PocketBase](https://github.com/pocketbase/pocketbase), [pgx](https://github.com/jackc/pgx) and graft's own Go code, 3 trials each.
 
-| Metric (mean/task) | Cold Claude Code | Claude Code with graft |
-|---|---|---|
-| Cost savings ($) | 0.0429 | **0.0292 (+32%)** |
-| Token savings | 8,070 | **4,650 (+42%)** |
-| Tool-call savings | 4.2 | **2.3 (+46%)** |
-| Latency savings (s) | 39.8 | **15.8 (+60%)** |
-| Correctness | 93% | 93% (equal) |
+| Metric (mean/task) | Cold Claude Code | Claude Code with graft | Savings |
+|---|---:|---:|---:|
+| Cost ($) | 0.0044 | **0.0030** | **32%** |
+| Tokens (incl. cache reads) | 59,533 | **40,519** | **32%** |
+| Tool calls | 5.2 | **2.4** | **53%** |
+| Latency (s) | 12.3 | **8.9** | **28%** |
+| Correct answers | 69 / 72 | 72 / 72 | — |
 
-Graft never answered worse than cold, on any corpus. The pull variant gave up most of that speed for something bigger: correctness jumped to 98%, +5 points over cold, the strongest single result in the sweep. Push when speed is what you need; pull when being right matters more.
+On pgx, which was not used while tuning, the gain is smaller: graft cost 18% less, was 22% faster and used 7% fewer tokens. All three wrong cold answers are on one pgx question. [Per-task results, method and raw data](benchmarks/2026-12-28-haiku55-go-inline-source/report.md).
 
 Graft now decides per repository whether to keep pushing each kind of context (see adaptive context below), so a benchmark that reuses a `graft/` directory across arms should delete `graft/.cache/push-ledger-*.json` between them; otherwise one arm inherits the other's decision.
-
----
-
-## SWE-bench Verified
-
-The sweep above is our harness measuring our mechanism. So we ran the industry-standard one too — **SWE-bench Verified**, real GitHub issues from real repos, graded by the official `swebench` harness. No judge model, no similarity score: your patch is applied, the maintainers' own tests are run, and you either flip the failing test without breaking the passing ones or you don't.
-
-**50 instances**, same model on both arms — **Claude Sonnet 5** — same Docker images, same turn limits. The only difference is whether graft is wired in.
-
-| Correctness & efficiency | Cold Claude Code | Claude Code with graft | Improvement |
-|---|---|---|---|
-| Correctness | 27 / 50 (54%) | **33 / 50 (66%)** | **+12 pts** |
-| Token savings | 142.0M | **109.4M** | **+23%** |
-| Cost savings | $52.34 | **$42.43** | **+19%** |
-| Tool-call savings | 1,370 | **1,031** | **+25%** |
-| API-request savings | 2,455 | **1,875** | **+24%** |
-| Wall-clock savings | 13,094s | **8,922s** | **+32%** |
-
-graft resolved **33 of 50 instances** against Cold Claude Code's 27 — and got there with 25% fewer tool calls, 23% fewer tokens, and 32% less wall-clock time. Every correctness win has the same shape: the baseline patches one file and misses its siblings. On `django-11532` it patched 1 of the 5 files the fix requires and broke 18 previously-passing tests, twice over. On `django-16263` it patched 1 of 4 and scored 102 / 103. graft found the rest — and on `django-16263` did it in half the tokens and half the time.
-
-Two harnesses, two claims: the controlled sweep says graft is cheaper and faster, SWE-bench says it's also more correct.
-
-<sub>Correctness over all instances; tokens, cost and calls over the instances both arms resolved, for a like-for-like comparison. Official SWE-bench Verified images and official `swebench` 4.1.0 grader, native x86_64.</sub>
 
 ---
 
@@ -381,7 +348,7 @@ These configs are user-level, so they apply to **every** repo you open with that
 | Tool | Takes | What it's for |
 |---|---|---|
 | `graft_find_code` | a question; optionally `limit` (default 5), `budget`, `full`, `intent`, `in`, `seen` | Ranked nodes with file:line, source inlined — whole definitions while the budget lasts, opening with the call flow among them — usually the full answer, no follow-up read needed. Without `limit`, it ends with the names and locations of up to 10 definitions that ranked next. |
-| `graft_read_symbol` | an exact symbol or `path::name`; optionally `also`, `budget`, `include_callees` and `seen` | Complete source, current span and source hash, plus the signatures of same-directory callees within the budget; `also: [...]` reads up to eight symbols in one call under one budget, opening with the call flow when they call one another. |
+| `graft_read_symbol` | an exact symbol or `path::name`; optionally `also`, `budget`, `include_callees` and `seen` | Complete source, current span and source hash, plus the values of the Go constants it uses and the signatures of same-directory callees within the budget; `also: [...]` reads up to eight symbols in one call under one budget, opening with the call flow when they call one another. |
 | `graft_file_api` | a file path or a unique basename, optional `also`, `view` (`full` or `compact`), `budget`, `seen` | Every signature in that file, no bodies — the API surface for a tenth of the tokens. |
 | `graft_trace_calls` | a symbol or a file path; optionally `direction`, `depth` (a number or `all`), `in`, `to`, `also`, `budget`, `seen` | Who depends on it, or what it depends on with `direction: out`, N levels deep for blast radius; with `to`, the shortest call chain from one symbol to another. |
 | `graft_find_all` | a regex; optionally `in`, `ignore_case`, `fixed`, `source` (`false` lists matching lines only) | Hits grouped by enclosing symbol, ranked by how coupled that symbol is; past about 2000 tokens the answer names the files holding the rest, with their symbols when one or two hold a file's hits. While production code matches, tests and copies (testdata, fixtures, generated, vendored) are only counted per file, unless the pattern asks for them. Hits in at most six definitions come with the source around them: each definition first shows the lines near its hits, then the ones with the most hits, the most called first, grow to their whole source or the widest window that fits, up to 10,000 bytes; matching lines are marked `▸` and `⋮ L60-L82` stands for skipped lines. Hits all in one small file come with that file. |
@@ -392,7 +359,7 @@ These configs are user-level, so they apply to **every** repo you open with that
 
 - Read a wrapper with `{"symbol":"Run","include_callees":"auto"}`. The primary definition takes priority. Auto spends at most 25% of the estimated budget on helper bodies. The default is `signatures`: signatures and pointers. Use `none` for the definition alone or `source` for helper bodies.
 - Expand a search excerpt using its exact selector. Ranked lookup favors distinct query terms near operations and can show two separated windows with line labels. In a workspace include the child prefix.
-- Group up to eight definitions with `{"symbol":"Run","also":["api/handler.go::Handle"]}`. A batch omits callees. Omit `include_callees` when using a nonempty `also`.
+- Group up to eight definitions with `{"symbol":"Run","also":["api/handler.go::Handle"]}`. A batch omits callees and ignores `include_callees`.
 - Use `graft_file_api` with `{"file":"a.go","also":["b.go"],"view":"compact","budget":900}` to skip fields and documentation. Use `graft_trace_calls` with `{"symbol":"Run","also":["Handle"],"direction":"out"}` to trace dependencies. Both accept seven additional selectors. One budget covers all results (default 2,000 estimated tokens for batches). Trace batches share depth, scope, direction and up to 64 definition walks. Use `to` for single paths only. Narrow incomplete or omitted results. In a workspace, use a unique basename or qualify the file with its child path. For `graft_trace_calls` and `graft callers`, a bare `in` value such as `src` filters paths in every child. Use `src/` to select the child named `src` or `src/pkg` to narrow the search inside it.
 - Pass `"seen":[]` to search, read, file API or trace to obtain content references. Pass up to 256 returned refs in `seen` while their evidence remains in context. A complete search hit can satisfy an exact read. An excerpt cannot stand in for the full definition. A shortened result may omit its ref. Omit `seen` after compaction or when switching agents. Old references may miss after a server upgrade.
 
@@ -416,7 +383,7 @@ Codex gets four hooks in `~/.codex/hooks.json`: session-start orientation, promp
 
 - **a live statusline** — graph size, freshness (`✓ synced`, `syncing…`, `⚠ N stale` when the code has moved ahead of the graph), the tokens graft saved this session net of what its own hooks added to the context, with their estimated dollar value (the segment disappears when graft added more than it saved), context usage, and the last edited file; in a folder of repos also the repo count, the size of the repo you edit, and the repos not built yet. A subagent's statusline shows its last graft query
 - **auto-sync** — every graft query brings the graph up to date first, so an answer always describes the code as it is right now, uncommitted edits included. A query refreshes only what it reads; the markdown under `graft/` is refreshed by the background rebuild at the end of a turn that touched code. Both are structural and `$0` — auto-sync never calls the LLM on its own
-- **context on tap** — a prompt that names code gets up to three matching nodes: the top one inlined when it is a strong match, the rest as pointers. A prompt gets them only when it shares a word of three or more letters with the top hit's name and the match is not weak; a node already sent to that agent is not sent again, a monorepo answer narrows to the sub-project of the last edited file, the note stays under 9,000 characters, and task notifications and agent messages get none. Editing a file surfaces what depends on it ("blast radius"). New sessions, on startup, resume and after compaction, start with the repo map, or, when Claude Code runs graft's MCP server, with one line pointing at its tools, which the server's own instructions already describe; a session that starts after a branch switch left indexed files missing also gets a stale warning. Subagents start with the same note, since Claude Code gives them no session-start context and an Explore subagent no CLAUDE.md
+- **context on tap** — a prompt that names code gets up to three matching nodes: the top one inlined when it is a strong match, any node whose name shares two words with the prompt inlined whole with the Go constants it uses (up to 6,000 characters together), the rest as pointers. A prompt gets them only when it shares a word of three or more letters with the top hit's name and the match is not weak; a node already sent to that agent is not sent again, a monorepo answer narrows to the sub-project of the last edited file, the note stays under 9,000 characters, and task notifications and agent messages get none. Editing a file surfaces what depends on it ("blast radius"). New sessions, on startup, resume and after compaction, start with the repo map, or, when Claude Code runs graft's MCP server, with one line pointing at its tools, which the server's own instructions already describe; a session that starts after a branch switch left indexed files missing also gets a stale warning. Subagents start with the same note, since Claude Code gives them no session-start context and an Explore subagent no CLAUDE.md
 - **a large-file guard** — when a Bash call does nothing but print an indexed file of 32 KB or more whole (`cat`, `nl`, `bat`, `less`), the hook holds it back and names the graft calls that return its signatures and single definitions. The same command sent again runs. Searches, line ranges (`sed -n`, `head`), commands with a pipe or redirection, and chains with other commands are never held back
 - **a search nudge** — once per session, after a Grep or a recursive `grep`, `git grep`, `rg`, `ag` or `ack` over indexed code, the hook names the equivalent `graft_find_all` call; searches of `graft/`, of paths outside the repo, or of piped output get no note
 - **token accounting** — every graft query records the tokens it saved (the size of the files it covered minus its answer); the hooks credit them to the session and price them from the session's billed input, and the statusline and `graft stats` show the result. Everything the hooks inject themselves (the start-of-session map, prompt context, nudges, blast radii) is charged as a cost, so the saving shown is net. Prompt context counts as saved only once the turn's end shows the agent used it: it read, edited, or asked graft about an injected file or symbol, or named one in its reply
@@ -953,7 +920,7 @@ added to `.gitignore`, and `graft uninstall` leaves it in place.
 
 The [benchmarks](#benchmark) measure the mechanism. The real test is whether graft helps an agent **ship real changes** on code people actually run, not just answer questions. So we benchmark it on popular open-source repos: **15 tasks each**, 10 real developer questions plus **5 actual implementation tasks** (real merged pull requests, each re-implemented from its base commit and scored against the files the maintainers actually changed). Same agent (Claude Opus), same file tools; the only difference is whether graft is wired in.
 
-Across these repos graft runs **up to 4× cheaper and 3× faster**, with better or no loss of correctness: it reproduces the real merged PRs by touching the same files the maintainers did. Per-repo detail below.
+On PocketBase graft was **21% cheaper and 14% faster** with no loss of correctness: it reproduced the real merged PRs by touching the same files the maintainers did. Details below.
 
 ### PocketBase (Go, ~350 files)
 
