@@ -25,7 +25,7 @@ const (
 		"  In a monorepo, add --in <path>/ to ask/grep/callers to scope to one sub-project; hits are labeled [scope/].\n" +
 		"  Already know the symbol? graft read <symbol> --callees auto for bounded helpers, --callees none for the definition alone. For several known symbols use one graft read A --also B (no --callees). Edit from returned source. For edit discovery use graft ask with --source --intent edit.\n" +
 		"  Refactor, rename, or multi-file change? Run graft callers <sym> --depth all FIRST to map every connected file; editing the primary file and stopping is the classic miss (platform siblings, a new file to extract).\n"
-	hookOrientationMCPDirective = "[graft] This repo is indexed by graft. Before Grep, Read, or a shell grep, cat, sed or head over its source, use its MCP tools: graft_find_code to locate code, graft_read_symbol (also: [...]) for symbols you can name, graft_find_all for every occurrence, graft_trace_calls for callers and blast radius. Pick the ONE tool that fits and act on its answer; most tasks need a single call. If it isn't enough, switch to the tool that fits the next need; don't call the same tool again and again or re-ask a question reworded. In a chained shell command, or without the MCP tools, the graft CLI does the same: graft ask --source, graft read, graft skeleton, graft grep, graft callers."
+	hookOrientationMCPDirective = "[graft] This repo is indexed by graft: use its MCP tools before Grep, Read or a shell search over source. Make one call that asks for everything you need (graft_find_code to locate code, graft_read_symbol with also: [...] for symbols you can name), then answer from it; if it isn't enough, switch tool instead of rewording. In a chained shell command, or without the MCP tools, use the CLI: graft ask --source, graft read, graft skeleton, graft grep, graft callers."
 )
 
 type hookFreshness struct {
@@ -181,7 +181,7 @@ func hookRetrievalBody(hits []graph.AskHit) string {
 	}
 	header := "[graft] starting points for this task: pull the code inline with `graft ask \"<what you need>\" --source`, trace impact with `graft callers <symbol>`, or search with `graft grep \"<literal>\"`:"
 	if withCode {
-		header = "[graft] retrieved context: cite these spans instead of re-opening the files; if an excerpt is cut, rerun with --full or open just that range:"
+		header = "[graft] retrieved context: cite these spans instead of re-opening the files; definitions are whole unless marked as cut. Answer from them when they are enough; read what is missing in one call by symbol name:"
 	}
 	return header + "\n" + strings.Join(blocks, "\n")
 }
@@ -221,13 +221,15 @@ func relevantHookRetrieval(result *graph.AskResult, session *sessionState, cap i
 			return ""
 		}
 	}
-	// Only a strong top hit is inlined; every other hit is a pointer. A
+	// Only a strong top hit and the hits the prompt names are inlined; every
+	// other hit is a pointer. A
 	// revision covers the hit's code whether or not it is shown, plus whether
 	// it was held back, so a changed body and a pointer later sent inlined are
 	// both delivered again.
 	hits := slices.Clone(result.Hits)
 	for i := range hits {
-		if i > 0 || askOptionalCoverage(result.CoverageStrong) < askStrongCoverage {
+		strongTop := i == 0 && askOptionalCoverage(result.CoverageStrong) >= askStrongCoverage
+		if !strongTop && !hookNamesHit(result.Query, hits[i]) {
 			hits[i].Code = ""
 		}
 	}

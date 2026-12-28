@@ -717,10 +717,14 @@ func mcpCallWithCache(ctx context.Context, root, contextDir, dirOverride, reques
 			}
 			if value, exists := args["include_callees"]; exists {
 				mode, _ := value.(string)
-				if name != "graft_read_symbol" || len(readSymbols) > 0 || !validCalleeMode(mode) {
-					return mcpResult{text: "include_callees requires a single read and none, signatures, auto or source", isError: true}
+				if name != "graft_read_symbol" || !validCalleeMode(mode) {
+					return mcpResult{text: "include_callees requires a read and none, signatures, auto or source", isError: true}
 				}
-				askOpts.calleeMode = mode
+				// A batch never carries callees. Refusing the combination cost
+				// agents a whole round, so the mode is ignored instead.
+				if len(readSymbols) == 0 {
+					askOpts.calleeMode = mode
+				}
 			}
 			if name == "graft_file_api" {
 				if view, ok := args["view"]; ok && view != "compact" && view != "full" {

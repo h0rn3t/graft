@@ -146,6 +146,9 @@ func writeReadBatch(root string, workspace graph.WorkspaceGraphs, opts callersOp
 			item.Status, item.Result = "omitted", &omitted
 		}
 	}
+	addBatchConstants(workspace, items, func() bool {
+		return savings.Tokens(savings.Length(diagnostics+renderReadBatch(items, opts.jsonOutput, flow))) <= budget
+	})
 	if _, err := io.WriteString(stderr, diagnostics); err != nil {
 		return 1
 	}
@@ -158,6 +161,29 @@ func writeReadBatch(root string, workspace graph.WorkspaceGraphs, opts callersOp
 		}
 	}
 	return 0
+}
+
+// addBatchConstants gives each complete definition the values it uses, from
+// the budget every definition left, naming each value once.
+func addBatchConstants(workspace graph.WorkspaceGraphs, items []readBatchItem, fits func() bool) {
+	if len(workspace.Loaded) != 1 {
+		return
+	}
+	given := make(map[string]bool)
+	for i := range items {
+		item := &items[i]
+		if item.Status != "ok" {
+			continue
+		}
+		file, _, _, _ := parseAskPointer(item.Result.Pointer)
+		item.Result.Constants = slices.DeleteFunc(usedConstants(workspace.Loaded[0].Graph, file, item.Result.Code), func(constant string) bool { return given[constant] })
+		if !fits() {
+			item.Result.Constants = nil
+		}
+		for _, constant := range item.Result.Constants {
+			given[constant] = true
+		}
+	}
 }
 
 func renderReadBatch(items []readBatchItem, asJSON bool, flow string) string {

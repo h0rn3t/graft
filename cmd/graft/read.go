@@ -35,6 +35,9 @@ type readResult struct {
 	Note string `json:"note,omitempty"`
 	// Callees of a single read have empty Code when only their pointer fit.
 	Callees []readResult `json:"callees,omitempty"`
+	// Constants are the declarations, with their values, of the package-level
+	// constants and variables the code names.
+	Constants []string `json:"constants,omitempty"`
 }
 
 func validCalleeMode(mode string) bool {
@@ -117,6 +120,12 @@ func runRead(opts callersOptions, stdout, stderr io.Writer) int {
 		}
 		result = fitted
 	} else if opts.calleeMode = cmp.Or(opts.calleeMode, "signatures"); opts.calleeMode != "none" {
+		if !result.Unchanged {
+			result.Constants = usedConstants(workspace.Loaded[match.child].Graph, match.node.Path, result.Code)
+			if savings.Tokens(savings.Length(renderReadResult(result, opts.jsonOutput)+diagnostics.String())) > budget {
+				result.Constants = nil
+			}
+		}
 		addReadCallees(root, workspace, match, &result, budget, diagnostics.String(), opts, sources)
 	}
 	if _, err := io.WriteString(stderr, diagnostics.String()); err != nil {
@@ -172,7 +181,8 @@ func matchReadSelector(workspace graph.WorkspaceGraphs, selector string) []readM
 			}
 			_, qualified, _ := strings.Cut(node.ID, "#")
 			if selector == prefix+node.ID || selector == node.Name || selector == qualified ||
-				selector == prefix+node.Path+"::"+node.Name || selector == prefix+node.Path+"::"+qualified {
+				selector == prefix+node.Path+"::"+node.Name || selector == prefix+node.Path+"::"+qualified ||
+				selector == prefix+node.Path+":"+node.Name || selector == prefix+node.Path+":"+qualified {
 				matches = append(matches, readMatch{node, i, prefix + node.ID})
 			}
 		}
@@ -432,6 +442,45 @@ func addReadCallees(root string, workspace graph.WorkspaceGraphs, match readMatc
 	}
 }
 
+// usedConstants returns the declarations of the package-level constants and
+// variables that code, from file, names: a definition that compares against
+// maxDepth answers little without the value, and looking it up costs a model
+// round. Only Go is covered, where a directory is one namespace.
+func usedConstants(wiring graph.GraphV1, file, code string) []string {
+	const limit, maxLength = 8, 160
+	if path.Ext(file) != ".go" {
+		return nil
+	}
+	words := make(map[string]bool)
+	for _, word := range goWordPattern.FindAllString(code, -1) {
+		words[word] = true
+	}
+	var found []string
+	for _, node := range wiring.Nodes {
+		if (node.Kind != "constant" && node.Kind != "variable") || !words[node.Name] || node.Signature == nil ||
+			path.Dir(node.Path) != path.Dir(file) || path.Ext(node.Path) != ".go" || graph.IsCopy(node) {
+			continue
+		}
+		signature := *node.Signature
+		if !strings.Contains(signature, "=") || strings.Contains(signature, "\n") || len(signature) > maxLength || strings.Contains(code, signature) {
+			continue
+		}
+		found = append(found, signature+" · "+node.Path+":"+node.Span)
+		if len(found) == limit {
+			break
+		}
+	}
+	return found
+}
+
+var goWordPattern = regexp.MustCompile(`[\pL_][\pL\pN_]*`)
+
+func writeConstants(out *strings.Builder, constants []string) {
+	if len(constants) > 0 {
+		out.WriteString("Values it uses:\n" + strings.Join(constants, "\n") + "\n")
+	}
+}
+
 const calleeHeading = "\nDirect callees in this directory:\n"
 
 func renderCallee(callee readResult) string {
@@ -485,6 +534,7 @@ func renderReadResult(result readResult, asJSON bool) string {
 	if !result.Unchanged {
 		fmt.Fprintf(&out, "\n```\n%s\n```\n", result.Code)
 	}
+	writeConstants(&out, result.Constants)
 	if len(result.Callees) > 0 {
 		out.WriteString(calleeHeading)
 	}

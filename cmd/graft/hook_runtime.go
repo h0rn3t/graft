@@ -42,6 +42,7 @@ const (
 	// Claude Code shows the model inline; past that it shows a 2 KB preview of
 	// a file the model has to read back.
 	hookContextMaxChars = 9000
+	hookInlineChars     = 6000 // source the prompt hook puts in front of one prompt
 )
 
 // hookEnvelopePattern matches a prompt Claude Code writes itself: a background
@@ -766,12 +767,64 @@ func askHookGraph(ctx context.Context, root, contextDir, prompt, lastFile string
 	}
 	setAskSourceHashes(*loaded, result.Hits)
 	inlineAskHits(root, askCruxByPointer(*loaded), result.Hits, false, prompt)
+	inlineNamedHits(root, *loaded, prompt, result.Hits)
 	select {
 	case <-ctx.Done():
 		return graph.AskResult{}, false
 	default:
 		return result, true
 	}
+}
+
+// inlineNamedHits gives the hits the prompt names their whole definition and
+// the values it uses, up to hookInlineChars together. An excerpt, or a bare
+// pointer, sends the agent to read the same definition in its next round.
+func inlineNamedHits(root string, wiring graph.GraphV1, prompt string, hits []graph.AskHit) {
+	left := hookInlineChars
+	for i := range hits {
+		file, _, _, ok := parseAskPointer(hits[i].Pointer)
+		if !ok || !hookNamesHit(prompt, hits[i]) {
+			continue
+		}
+		whole := []graph.AskHit{hits[i]}
+		inlineAskHits(root, nil, whole, true)
+		var code strings.Builder
+		code.WriteString(whole[0].Code)
+		if constants := usedConstants(wiring, file, whole[0].Code); len(constants) > 0 {
+			code.WriteString("\n\n")
+			writeConstants(&code, constants)
+		}
+		text := strings.TrimSuffix(code.String(), "\n")
+		if size := savings.Length(text); size <= left {
+			left -= size
+			hits[i].Code = text
+		} else if i > 0 {
+			hits[i].Code = "" // an excerpt is worth its tokens only for the best hit
+		}
+	}
+}
+
+// hookNamesHit reports whether the prompt uses at least two different words of
+// the hit's name. Prose questions rarely reach askStrongCoverage, which weighs
+// every word of the prompt; two words of realtimeConnect or baseLockRetry are
+// as good a sign that the hit is the code meant. Test copies never qualify.
+func hookNamesHit(prompt string, hit graph.AskHit) bool {
+	file, _, _, ok := parseAskPointer(hit.Pointer)
+	if !ok || graph.IsCopyPath(file) {
+		return false
+	}
+	name, _, _ := strings.Cut(hit.Title, " · ")
+	prompted := graph.AskTerms(prompt)
+	shared := make(map[string]bool)
+	for _, term := range graph.AskTerms(name) {
+		if len(term) >= 3 && slices.ContainsFunc(prompted, func(word string) bool {
+			// "connection" names realtimeConnect too.
+			return word == term || len(term) >= 5 && strings.HasPrefix(word, term)
+		}) {
+			shared[term] = true
+		}
+	}
+	return len(shared) >= 2
 }
 
 func handleHookPrompt(ctx context.Context, input hookInput, root string, stdout, stderr io.Writer) {

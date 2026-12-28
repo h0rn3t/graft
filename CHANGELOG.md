@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Added
+
+- **`graft read` and MCP `graft_read_symbol` show the values of the constants a Go definition uses.** Up to eight single-line package-level constants and variables of the same directory follow the source under `Values it uses:` when the budget has room; JSON carries them as `constants`. `--callees none` on a single read leaves them out.
+- A read selector may join path and name with one colon, `path:Name`, as well as two.
+
+### Changed
+
+- **The prompt hook puts whole definitions in front of the agent.** A hit whose name shares two words with the prompt is inlined complete with the constants it uses, up to 6,000 characters together, instead of an excerpt or a pointer. In 96 Claude Haiku 5.5 sessions about two Go repositories, graft saved 58% of tool calls and 37% of cost against sessions without it, where 0.9.0 saved 38% and 30%; on a third repository, not used while tuning, it saved 40% and 18% ([report](benchmarks/2026-12-28-haiku55-go-inline-source/report.md)).
+- MCP `graft_read_symbol` ignores `include_callees` in a batch instead of refusing the call.
+- The session-start note for Claude Code with graft's MCP server is shorter: 138 estimated tokens, 191 before.
+
 ## 0.9.0 - 2026-12-27
 
 ### Added

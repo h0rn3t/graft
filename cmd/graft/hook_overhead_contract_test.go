@@ -227,3 +227,63 @@ func TestHookStopCreditsPendingQuerySavings(t *testing.T) {
 		t.Errorf("handleHookStop() savedTokens = %d, want 1200 credited once", got)
 	}
 }
+
+// A prose question that uses two words of a definition's name gets it whole,
+// with the values it uses; one shared word still gets a pointer.
+func TestHookPromptInlinesNamedDefinitions(t *testing.T) {
+	root, dir := buildFillFixture(t, map[string]string{
+		"db/retry.go":  "package db\n\nfunc baseLockRetry(op func() error) error {\n\tfor range maxAttempts {\n\t\tif op() == nil {\n\t\t\treturn nil\n\t\t}\n\t}\n\treturn errLast\n}\n",
+		"db/limits.go": "package db\n\nconst maxAttempts = 12\n\nvar errLast error\n",
+		"web/page.go":  "package web\n\nconst maxAttempts = 99\n\nfunc renderPage() {}\n",
+	})
+	for _, tc := range []struct {
+		prompt string
+		want   bool
+	}{
+		{"how many times does a lock retry run before giving up?", true},
+		{"what does the retry helper of this package do?", false},
+	} {
+		result, ok := askHookGraph(t.Context(), root, dir, tc.prompt, "", io.Discard)
+		if !ok {
+			t.Fatalf("askHookGraph(%q) failed", tc.prompt)
+		}
+		session := emptySessionState()
+		got := relevantHookRetrieval(&result, &session, 3, "")
+		if inlined := strings.Contains(got, "return errLast") && strings.Contains(got, "const maxAttempts = 12"); inlined != tc.want {
+			t.Errorf("prompt %q inlined = %t, want %t: %q", tc.prompt, inlined, tc.want, got)
+		}
+		if strings.Contains(got, "99") {
+			t.Errorf("prompt %q shows another package's constant: %q", tc.prompt, got)
+		}
+	}
+}
+
+func TestInlineNamedHitsStaysWithinItsLimit(t *testing.T) {
+	long := "package a\n\nfunc loadUserRecord() {\n" + strings.Repeat("\tprintln(1)\n", hookInlineChars/10) + "}\n"
+	root, _ := buildFillFixture(t, map[string]string{"a.go": long})
+	hits := []graph.AskHit{{Title: "loadUserRecord · function", Pointer: fmt.Sprintf("a.go:L3-L%d", strings.Count(long, "\n")), Code: "excerpt"}}
+	inlineNamedHits(root, graph.GraphV1{}, "how do we load a user record", hits)
+	if hits[0].Code != "excerpt" {
+		t.Errorf("inlineNamedHits(oversized) code length = %d, want the excerpt kept", len(hits[0].Code))
+	}
+}
+
+func TestReadShowsConstantValues(t *testing.T) {
+	root, dir := buildFillFixture(t, map[string]string{
+		"a/use.go":    "package a\n\nfunc Deep(n int) bool { return n > maxDepth }\n\nfunc Wide(n int) bool { return n > maxDepth }\n",
+		"a/limits.go": "package a\n\nconst maxDepth = 6\n",
+	})
+	const want = "const maxDepth = 6 · a/limits.go:L3-L3"
+	for _, tc := range []struct {
+		args map[string]any
+		want int
+	}{
+		{map[string]any{"symbol": "Deep"}, 1},
+		{map[string]any{"symbol": "Deep", "also": []any{"Wide"}}, 1},
+		{map[string]any{"symbol": "Deep", "include_callees": "none"}, 0},
+	} {
+		if got := mcpCall(t.Context(), root, dir, "", "graft_read_symbol", tc.args); strings.Count(got.text, want) != tc.want {
+			t.Errorf("read %v: %q appears %d times, want %d: %s", tc.args, want, strings.Count(got.text, want), tc.want, got.text)
+		}
+	}
+}
