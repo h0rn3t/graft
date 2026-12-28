@@ -85,8 +85,7 @@ func runAsk(opts callersOptions, stdout, stderr io.Writer) int {
 		nodes := askHitNodes(*loaded, result.Hits)
 		var chain []string
 		result.Flow, chain = callFlow(*loaded, nodes)
-		// Edit intent already chooses its own context around the strongest hit.
-		if !opts.full && opts.intent != "edit" {
+		if !opts.full {
 			fillAskBudget(root, *loaded, &result, nodes, chain, budget, opts, sources)
 		}
 		result.Saved = askSavings(*loaded, result.Hits)
@@ -670,6 +669,10 @@ func formatAskText(result graph.AskResult, mcp bool) string {
 				lines = append(lines, "", "```", askExcerptText(hit.Code, mcp, hit.Selector), "```")
 			}
 			lines = append(lines, "")
+		}
+		if len(result.Constants) > 0 {
+			lines = append(lines, "Values this source uses:")
+			lines = append(append(lines, result.Constants...), "")
 		}
 		lines = append(lines, askRunnerUpLines(result)...)
 		lines = append(lines, askScopeFooterLines(result)...)

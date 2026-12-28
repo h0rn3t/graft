@@ -29,17 +29,20 @@ const askWholeFileShare = 0.6
 const askInterchangeable = 3
 
 // askHitShare caps a definition completed for any hit but the top one at this
-// fraction of the budget: nine in ten definitions agents read next fit in a
-// fifth of the default budget, and a long weak hit would crowd out the rest.
+// fraction of the budget until every hit had its turn: nine in ten definitions
+// agents read next fit in a fifth of the default budget, and a long weak hit
+// would crowd out the rest.
 const askHitShare = 5
 
 // fillAskBudget spends what the budget leaves on source the agent would fetch
 // in another round. An unnamed implementation of a widely implemented
 // interface off the call flow shrinks to its signature. Then the hits on the
-// call flow come first, the rest after, each group best hit first: a small
-// file whose hits span most of it is shown once, whole, and any other partial
-// hit becomes its complete definition, each only while the answer still fits
-// and, below the top hit and off the flow, only within askHitShare.
+// call flow come first, the ranked rest after, and what edit intent added
+// last, each group best hit first: a small file whose hits span most of it is
+// shown once, whole, except for edit intent, and any other partial hit becomes its complete
+// definition, each only while the answer still fits. A definition below the
+// top hit and off the flow that exceeds askHitShare waits until the shorter
+// ones are in. The values the shown Go source uses take what is left.
 func fillAskBudget(root string, wiring graph.GraphV1, result *graph.AskResult, nodes []graph.NodeV1, chain []string, budget int, opts callersOptions, sources askSources) {
 	overhead := opts.budgetOverhead + opts.queryNote
 	// Measured as writeAskResult will render it, content references included.
@@ -77,15 +80,27 @@ func fillAskBudget(root string, wiring graph.GraphV1, result *graph.AskResult, n
 		return onChain(index) || askNamesHit(hits[index], opts.query)
 	})
 
-	order := make([]int, 0, len(hits))
-	for index := range hits {
-		if onChain(index) {
-			order = append(order, index)
+	group := func(index int) int {
+		switch {
+		case onChain(index):
+			return 0
+		case hits[index].Relation == "":
+			return 1
+		default:
+			return 2
 		}
 	}
-	for index := range hits {
-		if !onChain(index) {
-			order = append(order, index)
+	order := make([]int, len(hits))
+	for index := range order {
+		order[index] = index
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(group(a), group(b)) })
+	var long []int
+	complete := func(index int) {
+		def, excerpt := partial[index], hits[index].Code
+		hits[index].Code, hits[index].SourceHash = def.body, def.hash
+		if !fits() {
+			hits[index].Code = excerpt
 		}
 	}
 	shown := make(map[int]bool)
@@ -94,19 +109,44 @@ func fillAskBudget(root string, wiring graph.GraphV1, result *graph.AskResult, n
 		if !ok || shown[index] {
 			continue
 		}
-		if group := members[def.path]; !opts.references && (!opts.mcp || index == 0 || onChain(index)) && showWholeAskFile(root, def.path, hits, group, fits) {
+		if group := members[def.path]; !opts.references && opts.intent != "edit" && (!opts.mcp || index == 0 || onChain(index)) && showWholeAskFile(root, def.path, hits, group, fits) {
 			for _, member := range group {
 				shown[member] = true
 			}
 			continue
 		}
 		if index > 0 && !onChain(index) && savings.Tokens(savings.Length(def.body)) > budget/askHitShare {
+			long = append(long, index)
 			continue
 		}
-		excerpt := hits[index].Code
-		hits[index].Code, hits[index].SourceHash = def.body, def.hash
-		if !fits() {
-			hits[index].Code = excerpt
+		complete(index)
+	}
+	addAskConstants(wiring, result, fits) // cheaper than a long definition
+	for _, index := range long {
+		if hits[index].Relation == "" && !shown[index] {
+			complete(index)
+		}
+	}
+	addAskConstants(wiring, result, fits)
+}
+
+// addAskConstants names the values the shown Go source uses, best hit first,
+// while the answer fits.
+func addAskConstants(wiring graph.GraphV1, result *graph.AskResult, fits func() bool) {
+	for _, hit := range result.Hits {
+		file, _, _, ok := parseAskPointer(hit.Pointer)
+		if !ok || hit.Code == "" || hit.Kind == "test" {
+			continue
+		}
+		for _, constant := range usedConstants(wiring, file, hit.Code) {
+			if slices.Contains(result.Constants, constant) {
+				continue
+			}
+			result.Constants = append(result.Constants, constant)
+			if !fits() {
+				result.Constants = result.Constants[:len(result.Constants)-1]
+				return
+			}
 		}
 	}
 }

@@ -25,6 +25,13 @@ func TestAskContract(t *testing.T) {
 			wantTitles:  []string{"caller"},
 		},
 		{
+			name:       "caller as a plain word in a sentence",
+			query:      "which checks run at the root before the needle goes back to its caller",
+			options:    AskOptions{NoGraphRank: true, Limit: new(1.0)},
+			wantMode:   "lexical",
+			wantTitles: []string{"root · function"},
+		},
+		{
 			name:       "lexical body match",
 			query:      "needle",
 			options:    AskOptions{NoGraphRank: true},
@@ -71,6 +78,16 @@ func TestAskContract(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAskSentenceNamingAnIdentifierIsStructural(t *testing.T) {
+	wiring := askContractGraph()
+	wiring.Nodes[1].Name = "rootNode"
+	const query = "show me every place in this repository that uses rootNode today"
+	result, err := Ask(wiring, query, AskOptions{})
+	if err != nil || result.Mode != "structural" || result.Subject != "rootNode" {
+		t.Errorf("Ask(%q) = (mode %q, subject %q, %v), want structural answer about rootNode", query, result.Mode, result.Subject, err)
 	}
 }
 

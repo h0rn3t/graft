@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Changed
+
+- **`graft ask --source` and MCP `graft_find_code` leave less to read in a second call.** A long definition below the top hit, held to a fifth of the budget before, is now completed once the shorter ones are in and room is left. Edit intent completes definitions too, its ranked hits before the related code. Text answers end with the values of the Go constants the shown source uses. Replaying 42 searches from benchmark sessions, 41 of the 120 definitions the agents read next are now in the answer, 6 before; an answer grew from about 5,500 to 7,500 characters on average, within the same budget.
+- MCP `graft_find_code` describes `intent` as something to omit for questions: agents asked for edit context while only answering one.
+
+### Fixed
+
+- A sentence that mentions a "caller" or "uses" is no longer taken for a question about call edges of any plain word in it. "Checks before handing the connection to the caller" listed the callers of `Acquire` instead of finding it. In queries over eight words the subject must look like an identifier.
+
 ## 0.10.0 - 2026-12-28
 
 ### Added

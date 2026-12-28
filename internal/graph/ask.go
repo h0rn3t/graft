@@ -200,6 +200,9 @@ type AskResult struct {
 	// Flow is the call chain among the hits, one "call flow:" line for text
 	// output; it is not part of the JSON contract.
 	Flow string `json:"-"`
+	// Constants are the declarations, with values, of the package-level
+	// constants and variables the shown source uses, for text output.
+	Constants []string `json:"-"`
 	// RunnersUp are the hits ranked right after Hits, which text output names
 	// in one line each; they are not part of the JSON contract.
 	RunnersUp []AskHit `json:"-"`
@@ -360,7 +363,7 @@ func Ask(wiring GraphV1, query string, opts AskOptions) (AskResult, error) {
 		return AskResult{}, err
 	}
 
-	if incoming := askStructuralIncoming.MatchString(query); incoming || askStructuralOutgoing.MatchString(query) {
+	if incoming := askStructuralIncoming.MatchString(query); (incoming || askStructuralOutgoing.MatchString(query)) && len(askStructuralWords(query)) > 0 {
 		structuralResult, fallthroughNote := askStructural(wiring, query, limit, prefix, incoming)
 		if structuralResult != nil {
 			return *structuralResult, nil
@@ -391,7 +394,7 @@ func askFileOptions(opts AskOptions) (fileFirst, fileComplement, fileTopLock boo
 }
 
 func askStructural(wiring GraphV1, query string, limit float64, prefix string, incoming bool) (*AskResult, string) {
-	words := askSubjectWords(query)
+	words := askStructuralWords(query)
 	var subjects []NodeV1
 	for _, word := range words {
 		matches, err := ResolveSymbol(wiring, word, ResolveSymbolOptions{In: prefix})
@@ -470,6 +473,21 @@ func askStructural(wiring GraphV1, query string, limit float64, prefix string, i
 
 // jsSpaceClass is the character class JavaScript's \s matches.
 const jsSpaceClass = `[\t\n\v\f\r \x{00a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]`
+
+// askStructuralWords returns the words of query that may name the subject of a
+// question about calls. In a sentence a plain word is prose, not a symbol:
+// "acquire a connection before handing it to the caller" does not ask who
+// calls Acquire.
+func askStructuralWords(query string) []string {
+	const shortQuery = 8
+	words := askSubjectWords(query)
+	if len(words) <= shortQuery {
+		return words
+	}
+	return slices.DeleteFunc(words, func(word string) bool {
+		return !strings.ContainsAny(strings.Trim(word, "."), "._0123456789") && strings.ToLower(word[1:]) == word[1:]
+	})
+}
 
 func askSubjectWords(query string) []string {
 	seen := make(map[string]struct{})

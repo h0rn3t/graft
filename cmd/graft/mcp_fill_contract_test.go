@@ -127,6 +127,23 @@ func TestMCPFindCodeFillsBudgetContract(t *testing.T) {
 	}
 }
 
+func TestMCPFindCodeShowsConstantValues(t *testing.T) {
+	t.Setenv("GRAFT_NO_REFRESH", "1")
+	root, dir := buildFillFixture(t, map[string]string{
+		"a/use.go":    "package a\n\n// deepEnough limits nesting depth.\nfunc deepEnough(n int) bool { return n > ceiling }\n",
+		"a/limits.go": "package a\n\nconst ceiling = 6\n",
+	})
+	for _, args := range []map[string]any{
+		{"query": "nesting depth", "limit": float64(1)},
+		{"query": "nesting depth", "limit": float64(1), "intent": "edit"},
+	} {
+		got := mcpCall(t.Context(), root, dir, "", "graft_find_code", args)
+		if want := "const ceiling = 6 · a/limits.go:L3-L3"; strings.Count(got.text, want) != 1 {
+			t.Errorf("mcpCall(graft_find_code, %v) = %q, want %q once", args, got.text, want)
+		}
+	}
+}
+
 func TestMCPFindCodeFillRespectsSmallBudgetContract(t *testing.T) {
 	t.Setenv("GRAFT_NO_REFRESH", "1")
 	root, dir := buildFillFixture(t, fillFixtureFiles())
@@ -314,16 +331,21 @@ func TestFillAskBudgetChainContract(t *testing.T) {
 		hits = append(hits, graph.AskHit{Kind: string(node.Kind), Title: node.Name + " · " + string(node.Kind), Pointer: node.Path + ":" + node.Span})
 	}
 	inlineAskHits(root, nil, hits, false, "step")
+	roomy := graph.AskResult{Mode: "lexical", Hits: slices.Clone(hits)}
 	nodes := askHitNodes(*wiring, hits)
 	flow, chain := callFlow(*wiring, nodes)
 	result := graph.AskResult{Mode: "lexical", Hits: hits, Flow: flow}
-	fillAskBudget(root, *wiring, &result, nodes, chain, 1000, callersOptions{mcp: true}, make(askSources))
-	// Both bodies exceed a fifth of the budget; only the one on the chain is completed.
+	fillAskBudget(root, *wiring, &result, nodes, chain, 600, callersOptions{mcp: true}, make(askSources))
+	// Both bodies exceed a fifth of the budget and one fits: the one on the chain goes first.
 	if code := result.Hits[2].Code; !strings.Contains(code, "Mid end") {
 		t.Errorf("fillAskBudget(chain Top → Mid → End) Mid code = %q, want its complete body", code)
 	}
 	if code := result.Hits[1].Code; strings.Contains(code, "Other end") {
 		t.Errorf("fillAskBudget(chain Top → Mid → End) Other code = %q, want an excerpt", code)
+	}
+	fillAskBudget(root, *wiring, &roomy, nodes, chain, 2000, callersOptions{mcp: true}, make(askSources))
+	if code := roomy.Hits[1].Code; !strings.Contains(code, "Other end") {
+		t.Errorf("fillAskBudget with room for both, Other code = %q, want its complete body", code)
 	}
 }
 

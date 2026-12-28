@@ -74,7 +74,7 @@ var mcpTools = []mcpToolDefinition{
 				"limit":  map[string]any{"type": "number", "description": "max ranked matches (default 5)"},
 				"full":   map[string]any{"type": "boolean", "description": "inline every hit whole, cutting the lowest-ranked to fit the budget"},
 				"budget": mcpBudgetSchema,
-				"intent": map[string]any{"type": "string", "enum": []string{"lookup", "edit"}, "description": "edit adds direct callers, dependencies and tests"},
+				"intent": map[string]any{"type": "string", "enum": []string{"lookup", "edit"}, "description": "omit for questions; edit, before changing the code, adds callers, dependencies and tests"},
 				"seen":   mcpSeenSchema,
 				"in":     map[string]any{"type": "string", "description": "only nodes under this path prefix"},
 			},
