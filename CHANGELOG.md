@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.10.1 - 2026-12-28
+
 ### Changed
 
 - **`graft ask --source` and MCP `graft_find_code` leave less to read in a second call.** A long definition below the top hit, held to a fifth of the budget before, is now completed once the shorter ones are in and room is left. Edit intent completes definitions too, its ranked hits before the related code. Text answers end with the values of the Go constants the shown source uses. Replaying 42 searches from benchmark sessions, 41 of the 120 definitions the agents read next are now in the answer, 6 before; an answer grew from about 5,500 to 7,500 characters on average, within the same budget.
