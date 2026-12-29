@@ -38,6 +38,9 @@ type readResult struct {
 	// Constants are the declarations, with their values, of the package-level
 	// constants and variables the code names.
 	Constants []string `json:"constants,omitempty"`
+	// Methods are the signatures and spans of a Go type's methods, which its
+	// own source leaves out.
+	Methods []string `json:"methods,omitempty"`
 }
 
 func validCalleeMode(mode string) bool {
@@ -121,8 +124,15 @@ func runRead(opts callersOptions, stdout, stderr io.Writer) int {
 		result = fitted
 	} else if opts.calleeMode = cmp.Or(opts.calleeMode, "signatures"); opts.calleeMode != "none" {
 		if !result.Unchanged {
+			fits := func() bool {
+				return savings.Tokens(savings.Length(renderReadResult(result, opts.jsonOutput)+diagnostics.String())) <= budget
+			}
+			result.Methods = typeMethods(workspace.Loaded[match.child].Graph, match.node)
+			if !fits() {
+				result.Methods = nil
+			}
 			result.Constants = usedConstants(workspace.Loaded[match.child].Graph, match.node.Path, result.Code)
-			if savings.Tokens(savings.Length(renderReadResult(result, opts.jsonOutput)+diagnostics.String())) > budget {
+			if !fits() {
 				result.Constants = nil
 			}
 		}
@@ -191,14 +201,15 @@ func matchReadSelector(workspace graph.WorkspaceGraphs, selector string) []readM
 }
 
 // matchPackageSelector resolves pkg.Name and pkg.Type.Method, as calling code
-// writes them, to the definitions in a directory named pkg.
+// writes them, to the definitions in a directory named pkg, which may carry
+// parent directories.
 func matchPackageSelector(workspace graph.WorkspaceGraphs, selector string) []readMatch {
 	pkg, name, ok := strings.Cut(selector, ".")
 	if !ok {
 		return nil
 	}
 	return slices.DeleteFunc(matchReadSelector(workspace, name), func(match readMatch) bool {
-		return path.Base(path.Dir(match.node.Path)) != pkg
+		return !strings.HasSuffix("/"+path.Dir(match.node.Path), "/"+pkg)
 	})
 }
 
@@ -206,13 +217,18 @@ func matchPackageSelector(workspace graph.WorkspaceGraphs, selector string) []re
 var errNoExactSymbol = errors.New("no exact symbol")
 
 // resolveReadSelector finds the one definition a selector names. Each failure
-// here costs the agent another round, so three recoveries are tried before
-// giving up: a path::name whose path holds no such name is retried by name,
-// a package-qualified name is looked up in the directory of that name,
+// here costs the agent another round, so four recoveries are tried before
+// giving up: a path#name that is no ID, as when the receiver is left out, is
+// read as path::name, a path::name whose path holds no such name is retried by
+// name, a package-qualified name is looked up in the directory of that name,
 // and a name shared by one production definition and only copies (testdata,
 // fixtures, tests) reads the production one. The note says which applied.
 func resolveReadSelector(workspace graph.WorkspaceGraphs, selector string, budget int, mcp bool) (readMatch, string, error) {
 	matches := matchReadSelector(workspace, selector)
+	if len(matches) == 0 && strings.Contains(selector, "#") {
+		selector = strings.Replace(selector, "#", "::", 1)
+		matches = matchReadSelector(workspace, selector)
+	}
 	var notes []string
 	if file, name, qualified := strings.CutLast(selector, "::"); len(matches) == 0 && qualified && name != "" {
 		matches = matchReadSelector(workspace, name)
@@ -240,8 +256,10 @@ func resolveReadSelector(workspace graph.WorkspaceGraphs, selector string, budge
 			matches = production
 		} else if len(production) > 1 {
 			// Several definitions share the name: the one most used answers,
-			// naming the rest, instead of costing a round to pick an ID. A tie
-			// gives no reason to prefer one and still lists them.
+			// naming the rest, instead of costing a round to pick an ID. A
+			// field comes last, since a field holding a type often shares its
+			// name and says little. A tie gives no reason to prefer one and
+			// still lists them.
 			uses := make(map[int]map[string]int)
 			used := func(m readMatch) int {
 				if uses[m.child] == nil {
@@ -249,8 +267,21 @@ func resolveReadSelector(workspace graph.WorkspaceGraphs, selector string, budge
 				}
 				return uses[m.child][m.node.ID]
 			}
-			slices.SortStableFunc(production, func(a, b readMatch) int { return cmp.Compare(used(b), used(a)) })
-			if used(production[0]) > used(production[1]) {
+			field := func(m readMatch) int {
+				if m.node.Kind == "field" {
+					return 1
+				}
+				return 0
+			}
+			slices.SortStableFunc(production, func(a, b readMatch) int {
+				return cmp.Or(cmp.Compare(field(a), field(b)), cmp.Compare(used(b), used(a)))
+			})
+			reason := "this is the most used"
+			onlyDefinition := field(production[0]) < field(production[1])
+			if onlyDefinition {
+				reason = "the others are fields"
+			}
+			if onlyDefinition || used(production[0]) > used(production[1]) {
 				var others []string
 				for _, m := range production[1:] {
 					others = append(others, m.id)
@@ -258,7 +289,7 @@ func resolveReadSelector(workspace graph.WorkspaceGraphs, selector string, budge
 				if len(others) > 5 {
 					others = append(others[:5], fmt.Sprintf("%d more", len(others)-5))
 				}
-				notes = append(notes, fmt.Sprintf("%d definitions match %s; this is the most used, also: %s", len(production), production[0].node.Name, strings.Join(others, ", ")))
+				notes = append(notes, fmt.Sprintf("%d definitions match %s; %s, also: %s", len(production), production[0].node.Name, reason, strings.Join(others, ", ")))
 				matches = production[:1]
 			}
 		}
@@ -473,6 +504,33 @@ func usedConstants(wiring graph.GraphV1, file, code string) []string {
 	return found
 }
 
+// typeMethods lists the production methods of a Go type by signature and span,
+// the ones past the limit by name: an agent that reads a type asks next what it
+// does, and a Go type's methods lie outside its source.
+func typeMethods(wiring graph.GraphV1, node graph.NodeV1) []string {
+	const limit = 24
+	if path.Ext(node.Path) != ".go" || (node.Kind != "struct" && node.Kind != "type") {
+		return nil
+	}
+	var methods, rest []string
+	for _, method := range wiring.Nodes {
+		_, qualified, _ := strings.Cut(method.ID, "#")
+		if method.Kind != "method" || method.Signature == nil || qualified != node.Name+"."+method.Name ||
+			path.Dir(method.Path) != path.Dir(node.Path) || graph.IsCopy(method) {
+			continue
+		}
+		if len(methods) == limit {
+			rest = append(rest, method.Name)
+			continue
+		}
+		methods = append(methods, strings.Join(strings.Fields(*method.Signature), " ")+" · "+method.Path+":"+method.Span)
+	}
+	if len(rest) > 0 {
+		methods = append(methods, fmt.Sprintf("+%d more: %s", len(rest), strings.Join(rest, ", ")))
+	}
+	return methods
+}
+
 var goWordPattern = regexp.MustCompile(`[\pL_][\pL\pN_]*`)
 
 func writeConstants(out *strings.Builder, constants []string) {
@@ -533,6 +591,9 @@ func renderReadResult(result readResult, asJSON bool) string {
 	}
 	if !result.Unchanged {
 		fmt.Fprintf(&out, "\n```\n%s\n```\n", result.Code)
+	}
+	if len(result.Methods) > 0 {
+		out.WriteString("Methods:\n" + strings.Join(result.Methods, "\n") + "\n")
 	}
 	writeConstants(&out, result.Constants)
 	if len(result.Callees) > 0 {

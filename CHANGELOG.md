@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Added
+
+- **`graft read` and MCP `graft_read_symbol` list the methods of a Go type.** Up to 24 signatures with their spans follow the source under `Methods:`, wherever in the package they are declared, and further ones by name; JSON carries them as `methods`. `--callees none` on a single read leaves them out.
+
+### Changed
+
+- MCP `graft_find_all` shows 20 lines around the hits of a definition longer than 160 lines instead of all of it, unless the search hits its first line. Replaying 92 searches from benchmark sessions, answers are 15% shorter.
+- The guide the OpenCode plugin gives the model names `graft_find_code` as the place to start and says to omit `intent` for questions.
+
+### Fixed
+
+- A name shared by a definition and by struct fields reads the definition: `processor` no longer stops at "ambiguous symbol" because `Server` has a field of that name.
+- `graft read` accepts `path#method` without the receiver and `path/to/pkg.Type.Method`.
+
 ## 0.10.1 - 2026-12-28
 
 ### Changed

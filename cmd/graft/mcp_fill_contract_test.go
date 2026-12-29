@@ -211,6 +211,10 @@ func TestMCPFindAllInlinesNarrowBodiesContract(t *testing.T) {
 		fmt.Fprintf(&fees, "\nfunc %[1]s(n int) int {\n\tn *= feeRate\n\treturn n // %[1]s fee end\n}\n", name)
 	}
 	fees.WriteString("\nfunc feesPadding(n int) int {\n" + strings.Repeat("\tn++\n", 240) + "\treturn n\n}\n")
+	// Definitions of 160 and 161 lines, each reading a value once.
+	const wiring = "package app\n\nfunc %s(n int) int {\n\tn += %s\n%s\treturn n // %s end\n}\n"
+	files["app/short.go"] = fmt.Sprintf(wiring, "Short", "shortValue", strings.Repeat("\tn++\n", 156), "Short")
+	files["app/long.go"] = fmt.Sprintf(wiring, "Long", "longValue", strings.Repeat("\tn++\n", 157), "Long")
 	files["billing/reconcile.go"] = reconcile.String()
 	files["billing/settle.go"] = settle.String()
 	files["fees/fees.go"] = fees.String()
@@ -247,6 +251,22 @@ func TestMCPFindAllInlinesNarrowBodiesContract(t *testing.T) {
 			args:   map[string]any{"pattern": "entry 599"},
 			want:   []string{"  L4: func Ledger(entries []int) int {", "  ⋮ L5-L", "▸ L605: \tsum += entries[599] // entry 599", "  L607: }"},
 			reject: []string{"L6: \tsum += entries[0] "},
+		},
+		{
+			name: "a definition of 160 lines comes whole",
+			args: map[string]any{"pattern": "shortValue"},
+			want: []string{"return n // Short end"},
+		},
+		{
+			name:   "a longer one shows a window around its hit",
+			args:   map[string]any{"pattern": "longValue"},
+			want:   []string{"L3: func Long(n int) int {", "▸ L4: \tn += longValue", "  L24: \tn++", "  ⋮ L25-L163"},
+			reject: []string{"return n // Long end"},
+		},
+		{
+			name: "a longer one searched by its own name comes whole",
+			args: map[string]any{"pattern": "Long"},
+			want: []string{"▸ L3: func Long(n int) int {", "return n // Long end"},
 		},
 		{
 			name:   "a wide search keeps hit lines only",

@@ -179,7 +179,8 @@ func formatGrepResult(result graph.GrepResult) string {
 // Otherwise, when at most six definitions hold the hits, each first shows the
 // lines around them, then the definitions with the most hits, the most called
 // first, grow to their whole source or the widest window that still fits: an
-// agent reads next what a search names but leaves out. Matching lines are
+// agent reads next what a search names but leaves out. A long definition grows
+// to a window only, unless the search hits its first line. Matching lines are
 // marked ▸, and ⋮ stands for the lines a window skips.
 func inlineGrepSource(root string, result graph.GrepResult, budget int) string {
 	if len(result.Groups) == 0 {
@@ -252,6 +253,10 @@ func inlineGrepSource(root string, result graph.GrepResult, budget int) string {
 	const (
 		maxDefinitions = 6
 		wholeRadius    = math.MaxInt
+		// A longer definition, such as a constructor that passes on a value,
+		// shows longRadius lines around its hits, not its whole source.
+		longDefinition = 160
+		longRadius     = 20
 	)
 	var definitions []*definition
 	for i, group := range result.Groups {
@@ -317,6 +322,12 @@ func inlineGrepSource(root string, result graph.GrepResult, budget int) string {
 		grow(definition, 8)
 	}
 	for _, definition := range definitions {
+		// A hit on the first line is a search for the definition itself.
+		named := result.Groups[definition.group].Hits[0].Line == definition.from
+		if definition.to-definition.from >= longDefinition && !named {
+			grow(definition, longRadius)
+			continue
+		}
 		grow(definition, wholeRadius, 40, 20)
 	}
 	if !slices.ContainsFunc(definitions, func(definition *definition) bool { return definition.radius > 0 }) {

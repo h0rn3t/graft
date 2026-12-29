@@ -22,9 +22,9 @@ const TIMEOUT_MS = 5_000;
 
 /** The routing guide; Code Mode's own prompt otherwise sends the model to search() first. */
 const GUIDE = `Graft tools, when present (Code Mode: tools.graft in execute; else native graft_* tools), are verified: call them directly, without search(). Example: return await tools.graft.graft_read_symbol({symbol:"Run",include_callees:"none"})
+- graft_find_code {query, in?, intent?}: start here; omit intent ("edit" for edits).
 - graft_read_symbol {symbol, include_callees?, also?}: "none" for the definition alone, "source" when a direct helper's logic matters. Related definitions: symbol plus up to 7 also, without include_callees.
 - graft_file_api {file, view?, also?}: "compact" for names, signatures and spans; "full" for fields and docs.
-- graft_find_code {query, in?, intent?}: unknown location; intent "lookup" or "edit".
 - graft_trace_calls {symbol, direction?, depth?, also?}: callers ("in") or callees ("out").
 - graft_find_all {pattern, in?}: every occurrence.
 - graft_repo_map {max_dirs?}: orientation. graft_check_freshness {}: index drift.

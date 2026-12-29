@@ -146,7 +146,7 @@ func writeReadBatch(root string, workspace graph.WorkspaceGraphs, opts callersOp
 			item.Status, item.Result = "omitted", &omitted
 		}
 	}
-	addBatchConstants(workspace, items, func() bool {
+	addBatchContext(workspace, items, func() bool {
 		return savings.Tokens(savings.Length(diagnostics+renderReadBatch(items, opts.jsonOutput, flow))) <= budget
 	})
 	if _, err := io.WriteString(stderr, diagnostics); err != nil {
@@ -163,12 +163,14 @@ func writeReadBatch(root string, workspace graph.WorkspaceGraphs, opts callersOp
 	return 0
 }
 
-// addBatchConstants gives each complete definition the values it uses, from
-// the budget every definition left, naming each value once.
-func addBatchConstants(workspace graph.WorkspaceGraphs, items []readBatchItem, fits func() bool) {
+// addBatchContext gives each complete definition its methods, when it is a type,
+// and the values it uses, from the budget every definition left, naming each
+// value once.
+func addBatchContext(workspace graph.WorkspaceGraphs, items []readBatchItem, fits func() bool) {
 	if len(workspace.Loaded) != 1 {
 		return
 	}
+	wiring := workspace.Loaded[0].Graph
 	given := make(map[string]bool)
 	for i := range items {
 		item := &items[i]
@@ -176,7 +178,13 @@ func addBatchConstants(workspace graph.WorkspaceGraphs, items []readBatchItem, f
 			continue
 		}
 		file, _, _, _ := parseAskPointer(item.Result.Pointer)
-		item.Result.Constants = slices.DeleteFunc(usedConstants(workspace.Loaded[0].Graph, file, item.Result.Code), func(constant string) bool { return given[constant] })
+		if i := slices.IndexFunc(wiring.Nodes, func(node graph.NodeV1) bool { return node.ID == item.Result.ID }); i >= 0 {
+			item.Result.Methods = typeMethods(wiring, wiring.Nodes[i])
+			if !fits() {
+				item.Result.Methods = nil
+			}
+		}
+		item.Result.Constants = slices.DeleteFunc(usedConstants(wiring, file, item.Result.Code), func(constant string) bool { return given[constant] })
 		if !fits() {
 			item.Result.Constants = nil
 		}
