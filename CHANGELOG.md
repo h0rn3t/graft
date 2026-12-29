@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.10.2 - 2026-12-29
+
 ### Added
 
 - **`graft read` and MCP `graft_read_symbol` list the methods of a Go type.** Up to 24 signatures with their spans follow the source under `Methods:`, wherever in the package they are declared, and further ones by name; JSON carries them as `methods`. `--callees none` on a single read leaves them out.
