@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- The instructions `graft init` writes say that they cover Bash too: no `cat`, `head` or `sed -n` on indexed code, even if another prompt allows it, and `graft read path/to/file:20-60` for a line range. Claude Code's own prompt can suggest those commands.
+
 ## 0.10.2 - 2026-12-29
 
 ### Added

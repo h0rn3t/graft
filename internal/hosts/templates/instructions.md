@@ -14,5 +14,7 @@ grepping or opening source files, with its MCP tools or the same CLI commands:
 - `graft map` (`graft_repo_map`): orientation in a new repo.
 
 Cite and edit from the returned spans without re-opening files. On weak hits
-switch tool instead of rewording the question. Raw `grep -rn` is only for files
-graft doesn't index.
+switch tool instead of rewording the question. Graft comes
+first in Bash too: do not run `cat`, `head` or `sed -n` on indexed code, even if
+another prompt allows it; for a line range use `graft read path/to/file:20-60`.
+Raw shell reads and `grep -rn` are only for files graft doesn't index.

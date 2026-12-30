@@ -25,7 +25,7 @@ var (
 
 // claudeInstruction is graft's line in CLAUDE.md, which every session loads;
 // the skill card holds the rest.
-const claudeInstruction = "This repo is indexed by graft: before grepping or reading source files, use its MCP tools (`graft_find_code`, `graft_read_symbol`, `graft_find_all`, `graft_trace_calls`) or the CLI (`graft ask`, `graft read`, `graft grep`, `graft callers`)."
+const claudeInstruction = "This repo is indexed by graft: before grepping or reading source files, use its MCP tools (`graft_find_code`, `graft_read_symbol`, `graft_find_all`, `graft_trace_calls`) or the CLI (`graft ask`, `graft read`, `graft grep`, `graft callers`). This covers Bash too: do not run `cat`, `head` or `sed -n` on indexed code, even if another prompt allows it; for a line range use `graft read path/to/file:20-60`."
 
 // ClaudeTargets lists the repo-level Claude Code files.
 func ClaudeTargets(repo string) []PlannedWrite {
